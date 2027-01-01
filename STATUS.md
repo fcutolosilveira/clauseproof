@@ -598,9 +598,9 @@ VERIFY_BRANCH SELF-CHECK - repo: C:\Users\fcuto_qe9639w\clauseproof\clauseproof
 RESULT: PASS - 6 check(s) passed, 0 warning(s)
 ```
 
-## Construction pre-payment gate engine (this commit)
+## Construction pre-payment gate engine (commit d68dfbe)
 
-This commit — `feat: add construction pre-payment gate rule engine`:
+Commit `d68dfbe` — `feat: add construction pre-payment gate rule engine`:
 - `construction_rules.py` (new, pure rules): `evaluate_draw_package(package, policy)`
   checks Pay Application (`previous_completed + current_completed <= scheduled_value`;
   retainage math `expected_current_due = current_completed * (1 - retainage_pct)`
@@ -658,9 +658,9 @@ VERIFY_BRANCH SELF-CHECK - repo: C:\Users\fcuto_qe9639w\clauseproof\clauseproof
 RESULT: PASS - 6 check(s) passed, 0 warning(s)
 ```
 
-## Transparent unit economics module (this commit)
+## Transparent unit economics module (commit a8d540a)
 
-This commit — `feat: add construction unit economics module with provenance tags`:
+Commit `a8d540a` — `feat: add construction unit economics module with provenance tags`:
 - `economics.py` (new, pure stdlib): `compute_unit_economics(params=None)`
   models a GC's monthly draw-verification economics. Every number is traceable
   to a VERIFIED source or an ASSUMED configurable input:
@@ -711,9 +711,9 @@ VERIFY_BRANCH SELF-CHECK - repo: C:\Users\fcuto_qe9639w\clauseproof\clauseproof
 RESULT: PASS - 6 check(s) passed, 0 warning(s)
 ```
 
-## Zero-PII construction demo packages (this commit)
+## Zero-PII construction demo packages (commit 988784b)
 
-This commit — `feat: add zero-PII construction demo draw packages`:
+Commit `988784b` — `feat: add zero-PII construction demo draw packages`:
 - `scripts/make_construction_samples.py` (new): builds the gate policy plus
   three SYNTHETIC, zero-PII draw packages exercising all three gate states
   deterministically (fixed `generated_utc` 2027-01-02T00:00:00+00:00; vendor
@@ -756,6 +756,61 @@ VERIFY_BRANCH SELF-CHECK - repo: C:\Users\fcuto_qe9639w\clauseproof\clauseproof
 [PASS] manifest required keys - 7 case(s) checked
 [PASS] STATUS.md exists and non-empty - 45639 byte(s)
 [PASS] unittest discover - Ran 116 tests in 0.053s | OK
+------------------------------------------------------------------
+RESULT: PASS - 6 check(s) passed, 0 warning(s)
+```
+
+## Construction gate UI & positioning README (this commit)
+
+This commit — `feat: add construction pay-app gate UI and positioning README`:
+- `app.py`: new PRIMARY tab "Construction Pay-App Gate" (the existing "Verify
+  Evidence" and "Offline Replay & Audit" tabs are unchanged and still work):
+  - Picks one of the 3 built-in draw packages with ZERO API key needed; first
+    re-verifies the fixture's `content_sha256` integrity and shows a green
+    banner (or refuses to run on mismatch).
+  - Renders the gate banner (`APPROVE_FOR_PAYMENT` / `HOLD_PAYMENT` /
+    `INCONCLUSIVE_MANUAL_REVIEW`), the exact dollar amount held at risk,
+    reason codes, and the 3-document check cards (Pay Application / Lien
+    Waiver / COI-ACORD 25) with PASS/FAIL/REVIEW status per check.
+  - Shows `injection_flags` (warnings only; they never override the gate).
+  - Interactive Unit Economics panel (sliders for all ASSUMED inputs) with
+    provenance tags and verified inputs displayed side by side.
+  - Downloadable SHA-256 gate audit summary JSON
+    (`gate_summary_sha256` over the decision payload).
+- `README.md`: top positioning now leads with "ClauseProof: Pre-Payment &
+  Compliance Gate for Construction" (Pay App + Lien Waiver + ACORD 25/COI),
+  links the zero-API-key demo packages, the unit economics model, the live
+  Nebius `1/4 -> 4/4` ablation, and adds an honest Limitations bullet: the 3
+  construction demo packages are SYNTHETIC zero-PII fixtures pending real
+  field sample expansion. Test count updated to 116.
+
+### Syntax check (exact)
+```
+PS> python -m py_compile app.py
+(no output - exit code 0)
+```
+
+### Unit tests (exact)
+```
+PS> python -m unittest discover -s . -p "test_*.py"
+Ran 116 tests in 0.078s
+
+OK
+```
+
+### Self-check gate (branch feat/construction-gate-mvp) (exact)
+(Captured before this STATUS update; the byte-count line reflects STATUS.md at capture time.)
+```
+PS> python scripts/verify_branch.py
+==================================================================
+VERIFY_BRANCH SELF-CHECK - repo: C:\Users\fcuto_qe9639w\clauseproof\clauseproof
+==================================================================
+[PASS] branch is not main - feat/construction-gate-mvp
+[PASS] forbidden paths not tracked/staged - 33 tracked, 0 staged path(s) clean
+[PASS] data/*.json parse cleanly - 5 file(s) checked
+[PASS] manifest required keys - 7 case(s) checked
+[PASS] STATUS.md exists and non-empty - 48384 byte(s)
+[PASS] unittest discover - Ran 116 tests in 0.052s | OK
 ------------------------------------------------------------------
 RESULT: PASS - 6 check(s) passed, 0 warning(s)
 ```
