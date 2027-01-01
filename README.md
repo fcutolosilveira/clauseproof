@@ -23,6 +23,10 @@ The demo app ships with 3 synthetic, zero-PII draw packages (regenerate with
 - `pkg_inconclusive_missing` (missing COI expiration + unreadable signature)
   -> `INCONCLUSIVE_MANUAL_REVIEW` ($81,000.00 held)
 
+**Live demo (Streamlit Community Cloud):** https://hl3nrernqbscimcyyy8ahg.streamlit.app/
+
+Run locally:
+
 ```powershell
 pip install -r requirements.txt
 streamlit run app.py    # open the "Construction Pay-App Gate" tab
@@ -175,6 +179,7 @@ copy .env.example .env      # then set NEBIUS_API_KEY=...
 pip install -r requirements.txt
 
 # 2. Demo UI: Tab 1 calls the live API; Tab 2 needs NO API key
+#    Live demo: https://hl3nrernqbscimcyyy8ahg.streamlit.app/
 streamlit run app.py
 
 # 3. Offline verification without any API key
