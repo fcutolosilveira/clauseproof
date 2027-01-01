@@ -1,0 +1,122 @@
+{
+  "schema_version": "1.0.0",
+  "dataset_name": "clauseproof-eval-v0",
+  "purpose": "Grounded evaluation dataset for the ClauseProof verification pipeline. Each case pairs a public-domain or open-licensed document/photo with a deterministic rule and the expected verdict classes.",
+  "created_utc": "2026-12-31",
+  "verdict_classes": ["COMPLIANT", "NON_COMPLIANT", "INCONCLUSIVE"],
+  "license_policy": "Only watermark-free public-domain or CC0-licensed material is admitted. license_status VERIFIED means each source page/host was checked on 2026-12-31 (Wikimedia Commons licensing section, or direct hud.gov fetch with HTTP 200).",
+  "cases": [
+    {
+      "id": "inv_01",
+      "name": "Invoice 01",
+      "source_url": "https://commons.wikimedia.org/wiki/File:Invoice_01.jpg",
+      "license": "CC0 1.0 Universal Public Domain Dedication",
+      "license_status": "VERIFIED",
+      "modality": "text+scan",
+      "pii_risk": "medium: merchant names, phone numbers and a signature may be visible; run pii_redactor.redact_text on extracted text before any external VL call",
+      "target_rule": "Invoice date falls within the contract performance window AND line items sum to the invoice grand total.",
+      "expected_verdicts": {
+        "COMPLIANT": "Date is inside the contract window and line items sum exactly to the stated total.",
+        "NON_COMPLIANT": "Date is outside the window, or line items do not sum to the stated total.",
+        "INCONCLUSIVE": "Date or numeric amounts are illegible at scan resolution, so the comparison cannot be computed."
+      },
+      "verification_note": "Checked 2026-12-31: Commons page live; licensing section shows CC0 1.0 (author Shams948, own work, uploaded 2024-10-12)."
+    },
+    {
+      "id": "inv_02",
+      "name": "Performa invoice",
+      "source_url": "https://commons.wikimedia.org/wiki/File:Performa_invoice.jpg",
+      "license": "CC0 1.0 Universal Public Domain Dedication",
+      "license_status": "VERIFIED",
+      "modality": "text+scan",
+      "pii_risk": "low: header addresses and document IDs only; no natural-person PII expected, still run local redaction before external calls",
+      "target_rule": "The contract requires a FINAL tax invoice (with tax fields/IDs); the document header must not be a pro-forma.",
+      "expected_verdicts": {
+        "COMPLIANT": "Header reads as a final tax invoice and required tax fields/IDs are present.",
+        "NON_COMPLIANT": "Header is explicitly marked pro-forma (or lacks required tax fields), failing the final-invoice requirement.",
+        "INCONCLUSIVE": "Header wording is partially illegible, preventing reliable classification."
+      },
+      "verification_note": "Checked 2026-12-31: Commons page live; licensing section shows CC0 1.0 (author Surya palanisami, own work, uploaded 2023-11-20)."
+    },
+    {
+      "id": "dmg_01",
+      "name": "Eden Mall water damage",
+      "source_url": "https://commons.wikimedia.org/wiki/File:Eden_Mall_water_damage.jpg",
+      "license": "CC0 1.0 Universal Public Domain Dedication",
+      "license_status": "VERIFIED",
+      "modality": "clause+photo",
+      "pii_risk": "none: no personal data visible in the photo",
+      "target_rule": "Lease covenant: premises must remain watertight and habitable (no active ceiling leaks). Evidence: active ceiling leak photographed.",
+      "expected_verdicts": {
+        "COMPLIANT": "Ceiling surfaces appear dry; no active leak, dripping or fresh water staining consistent with a breach.",
+        "NON_COMPLIANT": "Active leak, dripping water or water damage is visible, contradicting the watertightness/habitability covenant.",
+        "INCONCLUSIVE": "Photo quality or framing does not establish whether the leak is active."
+      },
+      "verification_note": "Checked 2026-12-31: Commons page live; licensing section shows CC0 1.0 (author Indy beetle, own work, 2020-01-03). Commons structured data also carries a stale CC BY-SA 4.0 tag; the authoritative licensing section is CC0 1.0."
+    },
+    {
+      "id": "dmg_02",
+      "name": "Superdome Roof Damage",
+      "source_url": "https://commons.wikimedia.org/wiki/File:Superdome_Roof_Damage.jpg",
+      "license": "US Federal Public Domain (FEMA photo, 17 U.S.C. Sec. 105)",
+      "license_status": "VERIFIED",
+      "modality": "clause+photo",
+      "pii_risk": "none: no personal data visible in the photo",
+      "target_rule": "Force majeure / roof-completion claim: a claimed roof completion is contradicted by visibly stripped roofing.",
+      "expected_verdicts": {
+        "COMPLIANT": "Roof appears intact and completed, consistent with the completion claim.",
+        "NON_COMPLIANT": "Roofing is visibly stripped or damaged, contradicting the claimed completion; force majeure does not cover unfinished work.",
+        "INCONCLUSIVE": "Image does not cover the specific roof section referenced in the claim."
+      },
+      "verification_note": "Checked 2026-12-31: Commons page live; public-domain tag confirmed (Win Henderson/FEMA, Hurricane Katrina roof damage, 2005-09-05)."
+    },
+    {
+      "id": "hud_52580",
+      "name": "HUD-52580 Inspection Checklist",
+      "source_url": "https://www.hud.gov/sites/default/files/OCHCO/documents/52580.pdf",
+      "license": "US Federal Public Domain (U.S. Department of Housing and Urban Development form)",
+      "license_status": "VERIFIED",
+      "modality": "form+checkbox",
+      "pii_risk": "none: blank template, no tenant or inspector data filled in",
+      "target_rule": "Form must show a Pass/Fail/Inconclusive marking for each required safety item plus inspector signature and inspection date.",
+      "expected_verdicts": {
+        "COMPLIANT": "All required safety items carry an explicit marking and the inspector signature and date boxes are filled.",
+        "NON_COMPLIANT": "One or more required safety items are unmarked, or the inspector signature/date is missing while the form asserts completion.",
+        "INCONCLUSIVE": "Scan quality or handwriting prevents reading the markings or signature reliably."
+      },
+      "verification_note": "Checked 2026-12-31: hud.gov URL live (HTTP 200, application/pdf, ~1.4 MB); U.S. federal government work, no copyright notice."
+    },
+    {
+      "id": "hud_90105a",
+      "name": "HUD-90105-A Model Lease",
+      "source_url": "https://www.hud.gov/sites/default/files/OCHCO/documents/90105a.pdf",
+      "license": "US Federal Public Domain (U.S. Department of Housing and Urban Development form)",
+      "license_status": "VERIFIED",
+      "modality": "form+checkbox",
+      "pii_risk": "none: blank model lease template",
+      "target_rule": "Rent and security-deposit totals must be stated, effective dates must be present, and all required signature blocks must be executed.",
+      "expected_verdicts": {
+        "COMPLIANT": "Rent and deposit totals are filled and consistent, effective dates are present, and all required signatures are present.",
+        "NON_COMPLIANT": "Rent/deposit totals are missing, contradictory or invalid; effective dates are missing; or a required signature is absent.",
+        "INCONCLUSIVE": "Handwriting or scan quality prevents reading totals, dates or signatures."
+      },
+      "verification_note": "Checked 2026-12-31: hud.gov URL live (HTTP 200, application/pdf, ~141 KB); U.S. federal government work, no copyright notice."
+    },
+    {
+      "id": "hud_52641a",
+      "name": "HUD-52641-A Tenancy Addendum",
+      "source_url": "https://www.hud.gov/sites/default/files/OCHCO/documents/52641A.pdf",
+      "license": "US Federal Public Domain (U.S. Department of Housing and Urban Development form)",
+      "license_status": "VERIFIED",
+      "modality": "form+checkbox",
+      "pii_risk": "none: blank tenancy addendum template",
+      "target_rule": "Addendum must be present, tenant name and premises address must match the base lease, and signatures must be consistent with the base lease.",
+      "expected_verdicts": {
+        "COMPLIANT": "Addendum is present; tenant name and address match the base lease; signature(s) are consistent with (not earlier than) base lease execution.",
+        "NON_COMPLIANT": "Tenant name or address mismatches the base lease, or the addendum is unsigned or signed inconsistently with the base lease.",
+        "INCONCLUSIVE": "Handwriting or scan quality prevents verifying the addendum-to-lease match."
+      },
+      "verification_note": "Checked 2026-12-31: hud.gov URL live (HTTP 200, application/pdf, ~254 KB); U.S. federal government work, no copyright notice."
+    }
+  ]
+}
