@@ -93,6 +93,21 @@ class TestInvoiceDateAndTotal(unittest.TestCase):
         self.assertEqual(result["verdict"], "INCONCLUSIVE")
         self.assertIn("MISSING_REQUIRED_EVIDENCE", result["reason_codes"])
 
+    def test_fail_beats_inconclusive_in_aggregation(self):
+        rule = make_rule(
+            "invoice_date_and_total",
+            params={"window_start": "2024-01-01", "window_end": "2024-12-31"},
+        )
+        evidence = {
+            "invoice_date": "2025-02-01",
+            "total": 100.0,
+            "line_items": [{"amount": "N/A"}],
+        }
+        result = evaluate_rule(rule, evidence)
+        self.assertEqual(result["verdict"], "NON_COMPLIANT")
+        self.assertIn("DATE_OUTSIDE_WINDOW", result["reason_codes"])
+        self.assertIn("UNREADABLE_LINE_ITEM_AMOUNT", result["reason_codes"])
+
     def test_unparseable_date_is_inconclusive(self):
         result = evaluate_rule(self.rule, self._evidence(invoice_date="June 15"))
         self.assertEqual(result["verdict"], "INCONCLUSIVE")

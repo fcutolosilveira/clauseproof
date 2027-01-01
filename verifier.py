@@ -26,10 +26,11 @@ Result schema:
     }
 
 Semantics:
-- Any check INCONCLUSIVE -> verdict INCONCLUSIVE (missing/unreadable evidence
-  dominates; the engine never guesses).
-- Any check FAIL         -> verdict NON_COMPLIANT.
-- Otherwise              -> COMPLIANT.
+- Any check FAIL -> verdict NON_COMPLIANT (a definite failure beats
+  uncertainty: proven breaches are never downgraded by unreadable fields).
+- Else any check INCONCLUSIVE -> verdict INCONCLUSIVE (missing/unreadable
+  evidence; the engine never guesses).
+- Otherwise -> COMPLIANT.
 - Unknown rule types and non-dict inputs return INCONCLUSIVE (never raise), so
   evaluation runs stay deterministic and auditable.
 
@@ -73,13 +74,10 @@ def _check(name: str, status: str, detail: str, reason_codes) -> dict:
             "reason_codes": list(reason_codes)}
 
 
-def _missing_required(rule: dict, evidence: dict, rule_type: str) -> list:
-    required = rule.get("required_evidence_fields")
-    if not isinstance(required, list) or not required:
-        required = _DEFAULT_REQUIRED_EVIDENCE.get(rule_type, [])
+def _missing_required(rule: dict, evidence: dict) -> list:
     unclear_raw = evidence.get("unclear_fields")
     unclear = unclear_raw if isinstance(unclear_raw, list) else []
-    return [field for field in required
+    return [field for field in required_evidence_fields(rule)
             if evidence.get(field) is None or field in unclear]
 
 
@@ -119,19 +117,28 @@ def _parse_date(value):
 
 
 def _aggregate(checks: list) -> str:
+    """FAIL beats INCONCLUSIVE: proven breaches are never downgraded."""
     statuses = [check["status"] for check in checks]
-    if any(status == "INCONCLUSIVE" for status in statuses):
-        return VERDICT_INCONCLUSIVE
     if any(status == "FAIL" for status in statuses):
         return VERDICT_NON_COMPLIANT
+    if any(status == "INCONCLUSIVE" for status in statuses):
+        return VERDICT_INCONCLUSIVE
     return VERDICT_COMPLIANT
+
+
+def required_evidence_fields(rule: dict) -> list:
+    """Public view of the evidence fields a rule needs (defaults applied)."""
+    required = rule.get("required_evidence_fields")
+    if not isinstance(required, list) or not required:
+        return list(_DEFAULT_REQUIRED_EVIDENCE.get(rule.get("type"), []))
+    return list(required)
 
 
 def _eval_invoice_date_and_total(rule: dict, evidence: dict) -> list:
     params = rule.get("parameters") or {}
     checks = []
 
-    missing = _missing_required(rule, evidence, "invoice_date_and_total")
+    missing = _missing_required(rule, evidence)
     if missing:
         checks.append(_check(
             "required_evidence", "INCONCLUSIVE",
@@ -226,7 +233,7 @@ def _eval_final_invoice_required(rule: dict, evidence: dict) -> list:
     params = rule.get("parameters") or {}
     checks = []
 
-    missing = _missing_required(rule, evidence, "final_invoice_required")
+    missing = _missing_required(rule, evidence)
     if missing:
         checks.append(_check(
             "required_evidence", "INCONCLUSIVE",
@@ -284,7 +291,7 @@ def _eval_visual_condition_check(rule: dict, evidence: dict) -> list:
     params = rule.get("parameters") or {}
     checks = []
 
-    missing = _missing_required(rule, evidence, "visual_condition_check")
+    missing = _missing_required(rule, evidence)
     if missing:
         checks.append(_check(
             "required_evidence", "INCONCLUSIVE",
