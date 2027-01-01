@@ -1,0 +1,7 @@
+{
+  "parameters": {
+    "as_is": false,
+    "claimed_condition": "watertight_ceiling"
+  },
+  "type": "visual_condition_check"
+}
