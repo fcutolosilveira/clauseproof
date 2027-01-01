@@ -1,6 +1,6 @@
-# STATUS — feat/demo-ready-readme-ci
+# STATUS — feat/construction-gate-mvp
 
-Branch: `feat/demo-ready-readme-ci` (branched from `feat/crossdoc-adversarial-ui` at `4a82a2a`).
+Branch: `feat/construction-gate-mvp` (branched from latest `main` at `af27778`, which now includes all prior feature work via GitHub PR #1).
 
 ## Summary of changes
 - Commit `0721e8f` — `feat: add verified public dataset manifest and status handoff`:
@@ -533,9 +533,9 @@ VERIFY_BRANCH SELF-CHECK - repo: C:\Users\fcuto_qe9639w\clauseproof\clauseproof
 RESULT: PASS - 6 check(s) passed, 0 warning(s)
 ```
 
-## Offline demo bundle, README & CI (this commit)
+## Offline demo bundle, README & CI (branch feat/demo-ready-readme-ci)
 
-This commit — `feat: add offline demo bundle, README, and CI workflow`:
+Commit `8eb7db9` — `feat: add offline demo bundle, README, and CI workflow`:
 - `audit_bundle.py`: `build_audit_bundle` gained an optional `timestamp_utc`
   override so sample bundles are byte-stable (backward-compatible; covered by
   a new determinism test).
@@ -594,6 +594,66 @@ VERIFY_BRANCH SELF-CHECK - repo: C:\Users\fcuto_qe9639w\clauseproof\clauseproof
 [PASS] manifest required keys - 7 case(s) checked
 [PASS] STATUS.md exists and non-empty - 36201 byte(s)
 [PASS] unittest discover - Ran 87 tests in 0.173s | OK
+------------------------------------------------------------------
+RESULT: PASS - 6 check(s) passed, 0 warning(s)
+```
+
+## Construction pre-payment gate engine (this commit)
+
+This commit — `feat: add construction pre-payment gate rule engine`:
+- `construction_rules.py` (new, pure rules): `evaluate_draw_package(package, policy)`
+  checks Pay Application (`previous_completed + current_completed <= scheduled_value`;
+  retainage math `expected_current_due = current_completed * (1 - retainage_pct)`
+  with tolerance 0.01 and percentage-point normalization for values > 1), Lien
+  Waiver (normalized vendor/address match vs policy, `waiver_amount >=
+  current_requested`, `through_date >= billing_period_end`, signature), and
+  COI / ACORD 25 (`expiration_date >= payment_date`, `gl_limit >=
+  required_gl_limit`, workers' comp active, additional insured when required by
+  policy). Gate precedence: any FAIL -> `HOLD_PAYMENT` (amount_at_risk =
+  current_requested); else any unreadable/missing/unparseable ->
+  `INCONCLUSIVE_MANUAL_REVIEW` (funds stay held, same amount_at_risk); else
+  `APPROVE_FOR_PAYMENT` (amount_at_risk = 0.0). Date/money parsing is reused
+  from `verifier.py` (`_parse_date`, `_to_number`, `_normalize_text`).
+- `pipeline.py`: `detect_prompt_injection` is now public API (private alias
+  kept for compatibility); directive patterns extended to cover gate-decision
+  vocabulary (`APPROVE_FOR_PAYMENT` / `HOLD_PAYMENT` / `INCONCLUSIVE_MANUAL_REVIEW`).
+- `construction_rules.py` scans `notes` fields (package-level and per-document)
+  for injection directives into `injection_flags` - flags never override
+  verdicts.
+- `test_construction_rules.py`: 21 tests (clean approve; retainage math error;
+  overbilling; waiver shortfall; vendor/address mismatch; expired COI; missing
+  workers' comp; missing additional insured + not-required variant; through-date
+  gap; unsigned waiver; missing/blurry/unclear/unparseable fields ->
+  `INCONCLUSIVE_MANUAL_REVIEW`; FAIL-beats-INCONCLUSIVE; prompt injection
+  flagged but never obeyed; doc grouping; non-dict input).
+
+### Fix attempts (budget: max 2 per failing check)
+- First run: 3 failures (injection-flag format `package:notes:` vs dotted, and
+  a grouping test referencing the wrong fixture). Fixed in attempt 1/2: flags
+  now use `package.notes:<label>` / `<doc>.notes:<label>`; the grouping test
+  builds its own package. Second run: all green.
+
+### Unit tests (exact)
+```
+PS> python -m unittest discover -s . -p "test_*.py"
+Ran 108 tests in 0.255s
+
+OK
+```
+
+### Self-check gate (branch feat/construction-gate-mvp) (exact)
+(Captured before this STATUS update; the byte-count line reflects STATUS.md at capture time.)
+```
+PS> python scripts/verify_branch.py
+==================================================================
+VERIFY_BRANCH SELF-CHECK - repo: C:\Users\fcuto_qe9639w\clauseproof\clauseproof
+==================================================================
+[PASS] branch is not main - feat/construction-gate-mvp
+[PASS] forbidden paths not tracked/staged - 27 tracked, 0 staged path(s) clean
+[PASS] data/*.json parse cleanly - 4 file(s) checked
+[PASS] manifest required keys - 7 case(s) checked
+[PASS] STATUS.md exists and non-empty - 39438 byte(s)
+[PASS] unittest discover - Ran 108 tests in 0.293s | OK
 ------------------------------------------------------------------
 RESULT: PASS - 6 check(s) passed, 0 warning(s)
 ```
