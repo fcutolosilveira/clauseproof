@@ -658,6 +658,59 @@ VERIFY_BRANCH SELF-CHECK - repo: C:\Users\fcuto_qe9639w\clauseproof\clauseproof
 RESULT: PASS - 6 check(s) passed, 0 warning(s)
 ```
 
+## Transparent unit economics module (this commit)
+
+This commit — `feat: add construction unit economics module with provenance tags`:
+- `economics.py` (new, pure stdlib): `compute_unit_economics(params=None)`
+  models a GC's monthly draw-verification economics. Every number is traceable
+  to a VERIFIED source or an ASSUMED configurable input:
+  - VERIFIED: Nebius Token Factory published Nemotron 3.5 Super VL pricing
+    ($0.30/M input, $0.90/M output) and the measured smoke-test token range
+    (1,347-3,596 total tokens per single-image verification, recorded
+    verbatim in STATUS.md).
+  - ASSUMED: monthly_draws=100, docs_per_draw=3, tokens_in_per_doc=2500,
+    tokens_out_per_doc=150, manual_minutes_saved_per_clean_draw=12,
+    analyst_hourly_usd=45.0, price_per_draw_usd=4.0, platform_fee_usd=199.0.
+  - Returns: inference_cost_per_draw_usd, monthly_inference_cost_usd,
+    monthly_revenue_usd, gross_margin_usd, gross_margin_pct,
+    analyst_hours_saved, estimated_labor_savings_usd,
+    customer_net_roi_multiple, break_even_draws, provenance_tags
+    (every key tagged VERIFIED or ASSUMED), verified_inputs, params_used,
+    and explicit assumption_notes (per-doc tokens stay under the measured max;
+    hours-saved treats every draw as clean = upper bound; ROI = labor savings
+    / customer cost; break-even = draws where labor savings first cover the
+    customer's monthly cost, None when they never can).
+- `test_economics.py`: 8 tests (defaults + inference cost 0.002655/draw,
+  monthly identity 0.27 / 599.00 / 598.73, zero-draws edge, provenance tags
+  binary + VERIFIED pricing, params override scaling, break-even 40 draws +
+  never-break-even case, measured range covers assumed tokens, non-dict
+  rejection).
+
+### Unit tests (exact)
+```
+PS> python -m unittest discover -s . -p "test_*.py"
+Ran 116 tests in 0.196s
+
+OK
+```
+
+### Self-check gate (branch feat/construction-gate-mvp) (exact)
+(Captured before this STATUS update; the byte-count line reflects STATUS.md at capture time.)
+```
+PS> python scripts/verify_branch.py
+==================================================================
+VERIFY_BRANCH SELF-CHECK - repo: C:\Users\fcuto_qe9639w\clauseproof\clauseproof
+==================================================================
+[PASS] branch is not main - feat/construction-gate-mvp
+[PASS] forbidden paths not tracked/staged - 29 tracked, 0 staged path(s) clean
+[PASS] data/*.json parse cleanly - 4 file(s) checked
+[PASS] manifest required keys - 7 case(s) checked
+[PASS] STATUS.md exists and non-empty - 42856 byte(s)
+[PASS] unittest discover - Ran 116 tests in 0.162s | OK
+------------------------------------------------------------------
+RESULT: PASS - 6 check(s) passed, 0 warning(s)
+```
+
 ## Open items / blockers
 - Pillow is not installed in the venv: samples were saved at original size (no
   1280px cap); install Pillow or rely on the documented as-is fallback.
