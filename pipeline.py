@@ -33,6 +33,7 @@ Robustness invariants:
 from __future__ import annotations
 
 import base64
+import hashlib
 import json
 import os
 import time
@@ -95,7 +96,7 @@ _RULE_FIELD_CONTRACTS = {
 }
 
 
-def _image_data_url(image_path: str) -> str:
+def _image_data_url(image_path: str) -> tuple[str, str]:
     ext = os.path.splitext(image_path)[1].lower()
     mime = _MIME_BY_EXT.get(ext)
     if mime is None:
@@ -103,8 +104,10 @@ def _image_data_url(image_path: str) -> str:
             f"unsupported image extension {ext!r}; expected one of {sorted(_MIME_BY_EXT)}"
         )
     with open(image_path, "rb") as handle:
-        encoded = base64.b64encode(handle.read()).decode("ascii")
-    return f"data:{mime};base64,{encoded}"
+        data = handle.read()
+    digest = hashlib.sha256(data).hexdigest()
+    encoded = base64.b64encode(data).decode("ascii")
+    return f"data:{mime};base64,{encoded}", digest
 
 
 def _build_prompt(rule: dict, redacted_context: str) -> str:
@@ -200,7 +203,8 @@ def verify_evidence(image_path: str, rule: dict,
     """Run one image through redaction -> VL extraction -> rule evaluation.
 
     Returns an auditable trace dict with keys: model, latency_s, usage,
-    redaction_counts, extracted_evidence, result, parse_error.
+    redaction_counts, extracted_evidence, result, parse_error, image_sha256,
+    redacted_context_sha256 (digests only; raw context/image bytes never leak).
     """
     if client is None:
         client = OpenAI(
@@ -209,7 +213,7 @@ def verify_evidence(image_path: str, rule: dict,
         )
 
     redacted_context, redaction_counts = redact_text(context_text)
-    data_url = _image_data_url(image_path)
+    data_url, image_sha256 = _image_data_url(image_path)
     prompt = _build_prompt(rule, redacted_context)
 
     started = time.perf_counter()
@@ -242,4 +246,8 @@ def verify_evidence(image_path: str, rule: dict,
         "extracted_evidence": extracted_evidence,
         "result": result,
         "parse_error": parse_error,
+        "image_sha256": image_sha256,
+        "redacted_context_sha256": hashlib.sha256(
+            redacted_context.encode("utf-8")
+        ).hexdigest(),
     }

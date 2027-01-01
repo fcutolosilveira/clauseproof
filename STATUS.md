@@ -1,6 +1,6 @@
-# STATUS — feat/prompt-field-contracts
+# STATUS — feat/audit-bundle-and-replay
 
-Branch: `feat/prompt-field-contracts` (branched from `feat/live-eval-runner` at `38d1af0`).
+Branch: `feat/audit-bundle-and-replay` (branched from `feat/prompt-field-contracts` at `0719059`).
 
 ## Summary of changes
 - Commit `0721e8f` — `feat: add verified public dataset manifest and status handoff`:
@@ -235,9 +235,9 @@ VERIFY_BRANCH SELF-CHECK - repo: C:\Users\fcuto_qe9639w\clauseproof\clauseproof
 RESULT: PASS - 6 check(s) passed, 0 warning(s)
 ```
 
-## Prompt field contracts (this branch)
+## Prompt field contracts (branch feat/prompt-field-contracts)
 
-This commit — `feat: add per-rule prompt field contracts`:
+Commit `0719059` — `feat: add per-rule prompt field contracts`:
 - `pipeline.py` builds per-rule extraction prompts (`_RULE_FIELD_CONTRACTS`);
   `verifier.py` rule logic is untouched; still no strict JSON schema with `maxItems`:
   - `visual_condition_check`: passes `claimed_condition` explicitly; constrains
@@ -346,6 +346,59 @@ VERIFY_BRANCH SELF-CHECK - repo: C:\Users\fcuto_qe9639w\clauseproof\clauseproof
 RESULT: PASS - 6 check(s) passed, 0 warning(s)
 ```
 
+## Audit bundle (this branch)
+
+This commit — `feat: add offline-verifiable audit bundle`:
+- `audit_bundle.py` (stdlib: hashlib/json/datetime/pathlib; no new deps):
+  - `ENGINE_VERSION = "0.1.0"`.
+  - `build_audit_bundle(trace, rule, redacted_context="", image_sha256="")` builds a
+    canonical JSON bundle: `engine_version`, `timestamp_utc`, `input_digests`
+    (`redacted_context_sha256`, `image_sha256`, `rule_sha256`), `redaction_counts`,
+    `extracted_evidence`, `result` (verdict/reason_codes/checks), `model`, `latency_s`,
+    `parse_error`, and `bundle_sha256` = SHA-256 of the canonical sorted-keys JSON of
+    the bundle excluding `bundle_sha256` itself. Digests fall back to the trace's
+    `image_sha256` / `redacted_context_sha256` when the caller omits them.
+  - `verify_audit_bundle(bundle, rule=None)` recomputes `bundle_sha256` and, when a
+    rule is provided, replays `verifier.evaluate_rule(rule, extracted_evidence)`,
+    returning `{"integrity_ok", "replay_match", "expected_verdict",
+    "replayed_verdict", "errors"}`; integrity-only mode leaves `replay_match` None.
+    Raw context text is NEVER stored: the builder whitelists fields and keeps
+    digests only.
+- `pipeline.py`: `verify_evidence` now also returns `image_sha256` (SHA-256 of the
+  local image bytes, computed before the API call) and `redacted_context_sha256`
+  (SHA-256 of the redacted context) in its trace - digests only, never raw bytes/text.
+- `test_audit_bundle.py`: 12 tests: schema/version, integrity + deterministic replay,
+  integrity-only mode, tampered `extracted_evidence`, tampered `result.verdict`,
+  added field, missing field, JSON serializability, raw-PII absence (email/CPF,
+  digests only), trace fallbacks, and non-dict rejection.
+
+### Unit tests (exact)
+```
+PS> python -m unittest discover -s . -p "test_*.py"
+.....................................................................
+----------------------------------------------------------------------
+Ran 69 tests in 0.075s
+
+OK
+```
+
+### Self-check gate (branch feat/audit-bundle-and-replay) (exact)
+(Captured before this STATUS update; the byte-count line reflects STATUS.md at capture time.)
+```
+PS> python scripts/verify_branch.py
+==================================================================
+VERIFY_BRANCH SELF-CHECK - repo: C:\Users\fcuto_qe9639w\clauseproof\clauseproof
+==================================================================
+[PASS] branch is not main - feat/audit-bundle-and-replay
+[PASS] forbidden paths not tracked/staged - 17 tracked, 0 staged path(s) clean
+[PASS] data/*.json parse cleanly - 1 file(s) checked
+[PASS] manifest required keys - 7 case(s) checked
+[PASS] STATUS.md exists and non-empty - 25400 byte(s)
+[PASS] unittest discover - Ran 69 tests in 0.042s | OK
+------------------------------------------------------------------
+RESULT: PASS - 6 check(s) passed, 0 warning(s)
+```
+
 ## Open items / blockers
 - Pillow is not installed in the venv: samples were saved at original size (no
   1280px cap); install Pillow or rely on the documented as-is fallback.
@@ -354,4 +407,7 @@ RESULT: PASS - 6 check(s) passed, 0 warning(s)
   tracking, and run the anti-wrapper benchmark against raw chat prompts.
 - The 4/4 live tally is one run per case at temperature 0.0; treat it as a
   smoke result rather than a statistical claim.
+- Audit bundles are not yet persisted per run: wire `build_audit_bundle` into
+  `run_live_eval.py` output (one JSON bundle per run under data/samples/) in a
+  future commit.
 - No correctness bugs known in the deterministic layer.
