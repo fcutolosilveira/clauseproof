@@ -431,9 +431,9 @@ VERIFY_BRANCH SELF-CHECK - repo: C:\Users\fcuto_qe9639w\clauseproof\clauseproof
 RESULT: PASS - 6 check(s) passed, 0 warning(s)
 ```
 
-## Cross-document rule & adversarial suite (this branch)
+## Cross-document rule & adversarial suite (branch feat/crossdoc-adversarial-ui)
 
-This commit — `feat: add cross-document rule and adversarial test suite`:
+Commit `d06acdb` — `feat: add cross-document rule and adversarial test suite`:
 - `verifier.py`: new pure rule evaluator `cross_doc_consistency` (mapped to
   `hud_52641a` in MANIFEST_CASE_TO_RULE_TYPE): compares the normalized party
   name and property/entity address (case/punctuation-insensitive) plus
@@ -483,6 +483,52 @@ VERIFY_BRANCH SELF-CHECK - repo: C:\Users\fcuto_qe9639w\clauseproof\clauseproof
 [PASS] manifest required keys - 7 case(s) checked
 [PASS] STATUS.md exists and non-empty - 30656 byte(s)
 [PASS] unittest discover - Ran 86 tests in 0.064s | OK
+------------------------------------------------------------------
+RESULT: PASS - 6 check(s) passed, 0 warning(s)
+```
+
+## Minimal demo UI & offline verifier (this commit)
+
+This commit — `feat: add minimal Streamlit demo and offline audit tab`:
+- `requirements.txt` (new): `openai`, `python-dotenv`, `streamlit`.
+- `app.py` (new): clean English Streamlit demo with two tabs:
+  - Tab 1 "Verify Evidence": PNG/JPG/WEBP upload or local sample picker from
+    the gitignored `data/samples/`, rule-type selectbox
+    (visual_condition_check, final_invoice_required, invoice_date_and_total,
+    cross_doc_consistency) with simple parameter widgets, optional context
+    text, live `verify_evidence(...)` on button click, and four clearly
+    separated panels: (1) local PII redaction counts + sanitized text preview,
+    (2) structured VL extraction JSON + `injection_flags` (warnings shown, but
+    they never override the verdict), (3) deterministic verdict
+    (`COMPLIANT`/`NON_COMPLIANT`/`INCONCLUSIVE`) + reason codes + check
+    details, (4) downloadable SHA-256 audit bundle JSON.
+  - Tab 2 "Offline Replay & Audit": upload an audit bundle JSON plus optional
+    rule JSON and run `verify_audit_bundle(...)` entirely locally - NO API key
+    required.
+- The Streamlit server is never launched by tests or CI; `app.py` is
+  syntax-checked with `python -m py_compile app.py` only. No live API calls
+  were made while building this milestone (the demo calls the live API only
+  when a user with their own NEBIUS_API_KEY clicks Run).
+
+### Syntax check (exact)
+```
+PS> python -m py_compile app.py
+(no output - exit code 0)
+```
+
+### Self-check gate (branch feat/crossdoc-adversarial-ui, post-M4) (exact)
+(Captured before this STATUS update; the byte-count line reflects STATUS.md at capture time.)
+```
+PS> python scripts/verify_branch.py
+==================================================================
+VERIFY_BRANCH SELF-CHECK - repo: C:\Users\fcuto_qe9639w\clauseproof\clauseproof
+==================================================================
+[PASS] branch is not main - feat/crossdoc-adversarial-ui
+[PASS] forbidden paths not tracked/staged - 21 tracked, 0 staged path(s) clean
+[PASS] data/*.json parse cleanly - 1 file(s) checked
+[PASS] manifest required keys - 7 case(s) checked
+[PASS] STATUS.md exists and non-empty - 33729 byte(s)
+[PASS] unittest discover - Ran 86 tests in 0.053s | OK
 ------------------------------------------------------------------
 RESULT: PASS - 6 check(s) passed, 0 warning(s)
 ```
