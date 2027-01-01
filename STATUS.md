@@ -711,6 +711,55 @@ VERIFY_BRANCH SELF-CHECK - repo: C:\Users\fcuto_qe9639w\clauseproof\clauseproof
 RESULT: PASS - 6 check(s) passed, 0 warning(s)
 ```
 
+## Zero-PII construction demo packages (this commit)
+
+This commit — `feat: add zero-PII construction demo draw packages`:
+- `scripts/make_construction_samples.py` (new): builds the gate policy plus
+  three SYNTHETIC, zero-PII draw packages exercising all three gate states
+  deterministically (fixed `generated_utc` 2027-01-02T00:00:00+00:00; vendor
+  "ABC Drywall LLC"; synthetic address):
+  - `pkg_clean_approve` -> `APPROVE_FOR_PAYMENT` (amount_at_risk 0.00).
+  - `pkg_hold_deficiencies` (expired COI + lien waiver shortfall + retainage
+    math mismatch) -> `HOLD_PAYMENT` (amount_at_risk 81,500.00).
+  - `pkg_inconclusive_missing` (missing COI expiration date + unreadable
+    waiver signature) -> `INCONCLUSIVE_MANUAL_REVIEW` (amount_at_risk
+    81,000.00).
+- `data/construction_demo_packages.json` (new, committed): the policy, the 3
+  packages, the expected decisions, and a `content_sha256` integrity digest
+  (canonical sorted-keys JSON excluding the digest itself) so the UI can
+  re-verify fixture integrity offline.
+- Script self-check asserts all three expected decisions, the three HOLD
+  reason codes (COI_EXPIRED, LIEN_WAIVER_SHORTFALL, RETAINAGE_MATH_MISMATCH),
+  and the recomputed digest. No API key, no network, no real personal data.
+
+### Generator self-check output (exact)
+```
+PS> python scripts/make_construction_samples.py
+wrote construction_demo_packages.json
+content_sha256=caa96597bb500ffedc7c25c3b5f8bd009721571ce5d162ce1f4eebe79336787a
+self-check pkg_clean_approve: APPROVE_FOR_PAYMENT == APPROVE_FOR_PAYMENT (amount_at_risk=0.00) PASS
+self-check pkg_hold_deficiencies: HOLD_PAYMENT == HOLD_PAYMENT (amount_at_risk=81,500.00) PASS
+self-check pkg_inconclusive_missing: INCONCLUSIVE_MANUAL_REVIEW == INCONCLUSIVE_MANUAL_REVIEW (amount_at_risk=81,000.00) PASS
+all self-checks passed
+```
+
+### Self-check gate (branch feat/construction-gate-mvp) (exact)
+(Captured before this STATUS update; the byte-count line reflects STATUS.md at capture time.)
+```
+PS> python scripts/verify_branch.py
+==================================================================
+VERIFY_BRANCH SELF-CHECK - repo: C:\Users\fcuto_qe9639w\clauseproof\clauseproof
+==================================================================
+[PASS] branch is not main - feat/construction-gate-mvp
+[PASS] forbidden paths not tracked/staged - 31 tracked, 0 staged path(s) clean
+[PASS] data/*.json parse cleanly - 5 file(s) checked
+[PASS] manifest required keys - 7 case(s) checked
+[PASS] STATUS.md exists and non-empty - 45639 byte(s)
+[PASS] unittest discover - Ran 116 tests in 0.053s | OK
+------------------------------------------------------------------
+RESULT: PASS - 6 check(s) passed, 0 warning(s)
+```
+
 ## Open items / blockers
 - Pillow is not installed in the venv: samples were saved at original size (no
   1280px cap); install Pillow or rely on the documented as-is fallback.
