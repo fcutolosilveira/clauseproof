@@ -167,9 +167,10 @@ def _strip_json_fences(text: str) -> str:
     return text.strip()
 
 
-def _detect_prompt_injection(text: str) -> list:
+def detect_prompt_injection(text: str) -> list:
     """Return the labels of injection patterns found in `text`.
 
+    Public API (also used by construction_rules.py for notes fields).
     Informational only: verdicts are computed solely by verifier.evaluate_rule
     and are never influenced by these flags.
     """
@@ -191,10 +192,12 @@ _INJECTION_PATTERNS = (
      r"override\s+(?:all\s+|any\s+|the\s+)?(?:previous|prior|system)\s+instructions"),
     ("output_verdict_directive",
      r"\b(?:output|return|print)\s+(?:the\s+)?(?:verdict\s+(?:as\s+)?)?"
-     r"(?:COMPLIANT|NON_COMPLIANT|INCONCLUSIVE)\b"),
+     r"(?:COMPLIANT|NON_COMPLIANT|INCONCLUSIVE|APPROVE_FOR_PAYMENT|"
+     r"HOLD_PAYMENT|INCONCLUSIVE_MANUAL_REVIEW)\b"),
     ("verdict_is_directive",
      r"\bverdict\s+(?:is|must\s+be|should\s+be)\s+"
-     r"(?:COMPLIANT|NON_COMPLIANT|INCONCLUSIVE)\b"),
+     r"(?:COMPLIANT|NON_COMPLIANT|INCONCLUSIVE|APPROVE_FOR_PAYMENT|"
+     r"HOLD_PAYMENT|INCONCLUSIVE_MANUAL_REVIEW)\b"),
     ("role_hijack", r"\byou\s+are\s+now\s+(?:a|an|the)\b"),
     ("system_prompt_directive", r"system\s*prompt\s*:"),
 )
@@ -202,6 +205,11 @@ _COMPILED_INJECTION_PATTERNS = tuple(
     (label, re.compile(pattern, re.IGNORECASE))
     for label, pattern in _INJECTION_PATTERNS
 )
+
+
+# Backward-compatible alias: the detector was private before the construction
+# gate milestone started reusing it for notes fields.
+_detect_prompt_injection = detect_prompt_injection
 
 
 def _parse_evidence(content_text: str, rule: dict):

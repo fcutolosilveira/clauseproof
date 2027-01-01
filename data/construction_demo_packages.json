@@ -1,0 +1,107 @@
+{
+  "content_sha256": "caa96597bb500ffedc7c25c3b5f8bd009721571ce5d162ce1f4eebe79336787a",
+  "expected_decisions": {
+    "pkg_clean_approve": "APPROVE_FOR_PAYMENT",
+    "pkg_hold_deficiencies": "HOLD_PAYMENT",
+    "pkg_inconclusive_missing": "INCONCLUSIVE_MANUAL_REVIEW"
+  },
+  "generated_utc": "2027-01-02T00:00:00+00:00",
+  "notes": "Synthetic zero-PII fixtures for the construction pay-app gate demo; not real field data.",
+  "packages": [
+    {
+      "package": {
+        "billing_period_end": "2024-06-15",
+        "coi": {
+          "additional_insured": true,
+          "expiration_date": "2025-01-01",
+          "gl_limit": 2000000.0,
+          "wc_active": true
+        },
+        "current_requested": 81000.0,
+        "lien_waiver": {
+          "notes": "",
+          "project_address": "100 Synthetic Way, Demo City, DC 00001",
+          "signed": true,
+          "through_date": "2024-06-15",
+          "vendor_name": "ABC Drywall LLC",
+          "waiver_amount": 81000.0
+        },
+        "notes": "",
+        "pay_app": {
+          "current_completed": 90000.0,
+          "previous_completed": 50000.0,
+          "retainage_pct": 0.1,
+          "scheduled_value": 150000.0
+        },
+        "payment_date": "2024-06-15"
+      },
+      "package_id": "pkg_clean_approve"
+    },
+    {
+      "package": {
+        "billing_period_end": "2024-06-15",
+        "coi": {
+          "additional_insured": true,
+          "expiration_date": "2024-01-01",
+          "gl_limit": 2000000.0,
+          "wc_active": true
+        },
+        "current_requested": 81500.0,
+        "lien_waiver": {
+          "notes": "",
+          "project_address": "100 Synthetic Way, Demo City, DC 00001",
+          "signed": true,
+          "through_date": "2024-06-15",
+          "vendor_name": "ABC Drywall LLC",
+          "waiver_amount": 50000.0
+        },
+        "notes": "",
+        "pay_app": {
+          "current_completed": 90000.0,
+          "previous_completed": 50000.0,
+          "retainage_pct": 0.1,
+          "scheduled_value": 150000.0
+        },
+        "payment_date": "2024-06-15"
+      },
+      "package_id": "pkg_hold_deficiencies"
+    },
+    {
+      "package": {
+        "billing_period_end": "2024-06-15",
+        "coi": {
+          "additional_insured": true,
+          "expiration_date": null,
+          "gl_limit": 2000000.0,
+          "wc_active": true
+        },
+        "current_requested": 81000.0,
+        "lien_waiver": {
+          "notes": "",
+          "project_address": "100 Synthetic Way, Demo City, DC 00001",
+          "signed": null,
+          "through_date": "2024-06-15",
+          "vendor_name": "ABC Drywall LLC",
+          "waiver_amount": 81000.0
+        },
+        "notes": "",
+        "pay_app": {
+          "current_completed": 90000.0,
+          "previous_completed": 50000.0,
+          "retainage_pct": 0.1,
+          "scheduled_value": 150000.0
+        },
+        "payment_date": "2024-06-15"
+      },
+      "package_id": "pkg_inconclusive_missing"
+    }
+  ],
+  "policy": {
+    "pay_app_tolerance": 0.01,
+    "project_address": "100 Synthetic Way, Demo City, DC 00001",
+    "require_additional_insured": true,
+    "required_gl_limit": 1000000.0,
+    "vendor_name": "ABC Drywall LLC"
+  },
+  "schema_version": "1.0.0"
+}

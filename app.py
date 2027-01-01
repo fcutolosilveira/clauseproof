@@ -23,6 +23,7 @@ started by tests or CI).
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import tempfile
@@ -32,6 +33,8 @@ import streamlit as st
 from dotenv import load_dotenv
 
 from audit_bundle import build_audit_bundle, verify_audit_bundle
+from construction_rules import evaluate_draw_package
+from economics import compute_unit_economics
 from pii_redactor import redact_text
 from pipeline import MODEL_NAME, verify_evidence
 
@@ -104,6 +107,155 @@ def _build_rule(rule_type):
         params["require_expiration_match"] = st.checkbox(
             "require_expiration_match", value=True)
     return {"type": rule_type, "parameters": params}
+
+
+CONSTRUCTION_PACKAGES_PATH = ROOT / "data" / "construction_demo_packages.json"
+
+
+def _sha256_mapping(mapping) -> str:
+    return hashlib.sha256(
+        json.dumps(mapping, sort_keys=True, separators=(",", ":"),
+                   ensure_ascii=True, default=str).encode("utf-8")).hexdigest()
+
+
+def _load_construction_document():
+    if not CONSTRUCTION_PACKAGES_PATH.exists():
+        return None
+    try:
+        return json.loads(CONSTRUCTION_PACKAGES_PATH.read_text(encoding="utf-8"))
+    except (ValueError, OSError):
+        return None
+
+
+def _tab_construction_gate():
+    st.header("Construction Pay-App Gate")
+    st.caption("Deterministic gate over Pay App + Lien Waiver + ACORD 25/COI - "
+               "runs locally, NO API key needed.")
+    document = _load_construction_document()
+    if not document:
+        st.error("data/construction_demo_packages.json not found. Regenerate "
+                 "with: python scripts/make_construction_samples.py")
+        return
+    integrity_ok = document.get("content_sha256") == _sha256_mapping(
+        {key: value for key, value in document.items()
+         if key != "content_sha256"})
+    if not integrity_ok:
+        st.error("Fixture integrity FAILED (content_sha256 mismatch) - "
+                 "regenerate the demo packages.")
+        return
+    st.success("Fixture integrity verified (SHA-256).")
+
+    packages = {entry["package_id"]: entry["package"]
+                for entry in document.get("packages", [])}
+    selected = st.selectbox("Draw package (zero API key needed)",
+                            list(packages))
+    package = packages[selected]
+    policy = document.get("policy", {})
+    with st.expander(f"Inspect package: {selected}", expanded=False):
+        st.json(package)
+
+    result = evaluate_draw_package(package, policy)
+
+    decision = result["decision"]
+    if decision == "APPROVE_FOR_PAYMENT":
+        st.success(f"Gate: {decision}")
+    elif decision == "HOLD_PAYMENT":
+        st.error(f"Gate: {decision}")
+    else:
+        st.warning(f"Gate: {decision}")
+    st.metric("Amount held at risk (USD)",
+              f"${result['amount_at_risk']:,.2f}")
+    st.write("Reason codes:")
+    st.code(", ".join(result["reason_codes"]) or "(none)")
+    flags = result.get("injection_flags", [])
+    if flags:
+        st.warning("Prompt-injection directives flagged (informational only; "
+                   "they never override the gate): " + ", ".join(flags))
+    else:
+        st.caption("No prompt-injection directives flagged.")
+
+    st.subheader("3-document check cards")
+    titles = {"pay_app": "Pay Application",
+              "lien_waiver": "Lien Waiver",
+              "coi": "COI / ACORD 25"}
+    columns = st.columns(3)
+    for column, (doc_key, checks) in zip(columns, result["doc_checks"].items()):
+        with column:
+            st.markdown(f"**{titles.get(doc_key, doc_key)}**")
+            for check in checks:
+                icon = {"PASS": "PASS", "FAIL": "FAIL",
+                        "INCONCLUSIVE": "REVIEW"}[check["status"]]
+                st.markdown(f"`{check['name']}` - {icon}")
+                st.caption(check["detail"])
+
+    st.subheader("Gate audit summary (SHA-256)")
+    summary = {
+        "package_id": selected,
+        "policy": policy,
+        "package": package,
+        "decision": result["decision"],
+        "amount_at_risk": result["amount_at_risk"],
+        "reason_codes": result["reason_codes"],
+        "doc_checks": result["doc_checks"],
+        "injection_flags": result["injection_flags"],
+        "engine": "construction_rules.py (pure Python, no LLM opinion)",
+    }
+    summary["gate_summary_sha256"] = _sha256_mapping(summary)
+    st.caption(f"gate_summary_sha256: {summary['gate_summary_sha256']}")
+    st.download_button(
+        "Download gate audit summary (JSON)",
+        data=json.dumps(summary, indent=2, sort_keys=True),
+        file_name=f"gate_summary_{selected}.json",
+        mime="application/json",
+    )
+
+def _unit_economics_panel():
+    st.subheader("Unit economics (transparent)")
+    st.caption("Every number is tagged VERIFIED (published pricing / measured "
+               "runs) or ASSUMED (configurable).")
+    monthly_draws = st.slider("monthly_draws", 0, 1000, 100, step=10)
+    docs_per_draw = st.slider("docs_per_draw", 1, 10, 3)
+    tokens_in = st.slider("tokens_in_per_doc", 100, 8000, 2500, step=50)
+    tokens_out = st.slider("tokens_out_per_doc", 10, 1000, 150, step=10)
+    minutes = st.slider("manual_minutes_saved_per_clean_draw", 0, 60, 12)
+    hourly = st.number_input("analyst_hourly_usd", min_value=0.0, value=45.0,
+                             step=1.0)
+    price = st.number_input("price_per_draw_usd", min_value=0.0, value=4.0,
+                            step=0.5)
+    fee = st.number_input("platform_fee_usd", min_value=0.0, value=199.0,
+                          step=10.0)
+    economics = compute_unit_economics({
+        "monthly_draws": monthly_draws,
+        "docs_per_draw": docs_per_draw,
+        "tokens_in_per_doc": tokens_in,
+        "tokens_out_per_doc": tokens_out,
+        "manual_minutes_saved_per_clean_draw": minutes,
+        "analyst_hourly_usd": hourly,
+        "price_per_draw_usd": price,
+        "platform_fee_usd": fee,
+    })
+    col1, col2, col3 = st.columns(3)
+    col1.metric("Inference cost / draw",
+                f"${economics['inference_cost_per_draw_usd']:.4f}",
+                help="ASSUMED tokens + VERIFIED Token Factory pricing")
+    col2.metric("Monthly inference cost",
+                f"${economics['monthly_inference_cost_usd']:,.2f}")
+    col3.metric("Gross margin",
+                f"${economics['gross_margin_usd']:,.2f}",
+                f"{economics['gross_margin_pct']:.1%} of revenue")
+    col4, col5, col6 = st.columns(3)
+    col4.metric("Analyst hours saved / month",
+                f"{economics['analyst_hours_saved']:.1f}")
+    col5.metric("Estimated labor savings",
+                f"${economics['estimated_labor_savings_usd']:,.2f}")
+    col6.metric("Customer net ROI",
+                f"{economics['customer_net_roi_multiple']:.2f}x")
+    st.write(f"Break-even draws (labor savings first cover the customer's "
+             f"monthly cost): {economics['break_even_draws']}")
+    with st.expander("Provenance tags (VERIFIED vs ASSUMED)"):
+        st.json(economics["provenance_tags"])
+    with st.expander("Verified inputs"):
+        st.json(economics["verified_inputs"])
 
 
 def _verdict_panel(result):
@@ -261,7 +413,11 @@ def _load_builtin_example():
 def main():
     st.set_page_config(page_title="ClauseProof", page_icon="shield")
     st.title("ClauseProof - deterministic contract verification")
-    tab_verify, tab_audit = st.tabs(["Verify Evidence", "Offline Replay & Audit"])
+    tab_gate, tab_verify, tab_audit = st.tabs(
+        ["Construction Pay-App Gate", "Verify Evidence",
+         "Offline Replay & Audit"])
+    with tab_gate:
+        _tab_construction_gate()
     with tab_verify:
         _tab_verify_evidence()
     with tab_audit:

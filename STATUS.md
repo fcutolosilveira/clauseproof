@@ -1,6 +1,6 @@
-# STATUS — feat/demo-ready-readme-ci
+# STATUS — feat/construction-gate-mvp
 
-Branch: `feat/demo-ready-readme-ci` (branched from `feat/crossdoc-adversarial-ui` at `4a82a2a`).
+Branch: `feat/construction-gate-mvp` (branched from latest `main` at `af27778`, which now includes all prior feature work via GitHub PR #1).
 
 ## Summary of changes
 - Commit `0721e8f` — `feat: add verified public dataset manifest and status handoff`:
@@ -533,9 +533,9 @@ VERIFY_BRANCH SELF-CHECK - repo: C:\Users\fcuto_qe9639w\clauseproof\clauseproof
 RESULT: PASS - 6 check(s) passed, 0 warning(s)
 ```
 
-## Offline demo bundle, README & CI (this commit)
+## Offline demo bundle, README & CI (branch feat/demo-ready-readme-ci)
 
-This commit — `feat: add offline demo bundle, README, and CI workflow`:
+Commit `8eb7db9` — `feat: add offline demo bundle, README, and CI workflow`:
 - `audit_bundle.py`: `build_audit_bundle` gained an optional `timestamp_utc`
   override so sample bundles are byte-stable (backward-compatible; covered by
   a new determinism test).
@@ -594,6 +594,223 @@ VERIFY_BRANCH SELF-CHECK - repo: C:\Users\fcuto_qe9639w\clauseproof\clauseproof
 [PASS] manifest required keys - 7 case(s) checked
 [PASS] STATUS.md exists and non-empty - 36201 byte(s)
 [PASS] unittest discover - Ran 87 tests in 0.173s | OK
+------------------------------------------------------------------
+RESULT: PASS - 6 check(s) passed, 0 warning(s)
+```
+
+## Construction pre-payment gate engine (commit d68dfbe)
+
+Commit `d68dfbe` — `feat: add construction pre-payment gate rule engine`:
+- `construction_rules.py` (new, pure rules): `evaluate_draw_package(package, policy)`
+  checks Pay Application (`previous_completed + current_completed <= scheduled_value`;
+  retainage math `expected_current_due = current_completed * (1 - retainage_pct)`
+  with tolerance 0.01 and percentage-point normalization for values > 1), Lien
+  Waiver (normalized vendor/address match vs policy, `waiver_amount >=
+  current_requested`, `through_date >= billing_period_end`, signature), and
+  COI / ACORD 25 (`expiration_date >= payment_date`, `gl_limit >=
+  required_gl_limit`, workers' comp active, additional insured when required by
+  policy). Gate precedence: any FAIL -> `HOLD_PAYMENT` (amount_at_risk =
+  current_requested); else any unreadable/missing/unparseable ->
+  `INCONCLUSIVE_MANUAL_REVIEW` (funds stay held, same amount_at_risk); else
+  `APPROVE_FOR_PAYMENT` (amount_at_risk = 0.0). Date/money parsing is reused
+  from `verifier.py` (`_parse_date`, `_to_number`, `_normalize_text`).
+- `pipeline.py`: `detect_prompt_injection` is now public API (private alias
+  kept for compatibility); directive patterns extended to cover gate-decision
+  vocabulary (`APPROVE_FOR_PAYMENT` / `HOLD_PAYMENT` / `INCONCLUSIVE_MANUAL_REVIEW`).
+- `construction_rules.py` scans `notes` fields (package-level and per-document)
+  for injection directives into `injection_flags` - flags never override
+  verdicts.
+- `test_construction_rules.py`: 21 tests (clean approve; retainage math error;
+  overbilling; waiver shortfall; vendor/address mismatch; expired COI; missing
+  workers' comp; missing additional insured + not-required variant; through-date
+  gap; unsigned waiver; missing/blurry/unclear/unparseable fields ->
+  `INCONCLUSIVE_MANUAL_REVIEW`; FAIL-beats-INCONCLUSIVE; prompt injection
+  flagged but never obeyed; doc grouping; non-dict input).
+
+### Fix attempts (budget: max 2 per failing check)
+- First run: 3 failures (injection-flag format `package:notes:` vs dotted, and
+  a grouping test referencing the wrong fixture). Fixed in attempt 1/2: flags
+  now use `package.notes:<label>` / `<doc>.notes:<label>`; the grouping test
+  builds its own package. Second run: all green.
+
+### Unit tests (exact)
+```
+PS> python -m unittest discover -s . -p "test_*.py"
+Ran 108 tests in 0.255s
+
+OK
+```
+
+### Self-check gate (branch feat/construction-gate-mvp) (exact)
+(Captured before this STATUS update; the byte-count line reflects STATUS.md at capture time.)
+```
+PS> python scripts/verify_branch.py
+==================================================================
+VERIFY_BRANCH SELF-CHECK - repo: C:\Users\fcuto_qe9639w\clauseproof\clauseproof
+==================================================================
+[PASS] branch is not main - feat/construction-gate-mvp
+[PASS] forbidden paths not tracked/staged - 27 tracked, 0 staged path(s) clean
+[PASS] data/*.json parse cleanly - 4 file(s) checked
+[PASS] manifest required keys - 7 case(s) checked
+[PASS] STATUS.md exists and non-empty - 39438 byte(s)
+[PASS] unittest discover - Ran 108 tests in 0.293s | OK
+------------------------------------------------------------------
+RESULT: PASS - 6 check(s) passed, 0 warning(s)
+```
+
+## Transparent unit economics module (commit a8d540a)
+
+Commit `a8d540a` — `feat: add construction unit economics module with provenance tags`:
+- `economics.py` (new, pure stdlib): `compute_unit_economics(params=None)`
+  models a GC's monthly draw-verification economics. Every number is traceable
+  to a VERIFIED source or an ASSUMED configurable input:
+  - VERIFIED: Nebius Token Factory published Nemotron 3.5 Super VL pricing
+    ($0.30/M input, $0.90/M output) and the measured smoke-test token range
+    (1,347-3,596 total tokens per single-image verification, recorded
+    verbatim in STATUS.md).
+  - ASSUMED: monthly_draws=100, docs_per_draw=3, tokens_in_per_doc=2500,
+    tokens_out_per_doc=150, manual_minutes_saved_per_clean_draw=12,
+    analyst_hourly_usd=45.0, price_per_draw_usd=4.0, platform_fee_usd=199.0.
+  - Returns: inference_cost_per_draw_usd, monthly_inference_cost_usd,
+    monthly_revenue_usd, gross_margin_usd, gross_margin_pct,
+    analyst_hours_saved, estimated_labor_savings_usd,
+    customer_net_roi_multiple, break_even_draws, provenance_tags
+    (every key tagged VERIFIED or ASSUMED), verified_inputs, params_used,
+    and explicit assumption_notes (per-doc tokens stay under the measured max;
+    hours-saved treats every draw as clean = upper bound; ROI = labor savings
+    / customer cost; break-even = draws where labor savings first cover the
+    customer's monthly cost, None when they never can).
+- `test_economics.py`: 8 tests (defaults + inference cost 0.002655/draw,
+  monthly identity 0.27 / 599.00 / 598.73, zero-draws edge, provenance tags
+  binary + VERIFIED pricing, params override scaling, break-even 40 draws +
+  never-break-even case, measured range covers assumed tokens, non-dict
+  rejection).
+
+### Unit tests (exact)
+```
+PS> python -m unittest discover -s . -p "test_*.py"
+Ran 116 tests in 0.196s
+
+OK
+```
+
+### Self-check gate (branch feat/construction-gate-mvp) (exact)
+(Captured before this STATUS update; the byte-count line reflects STATUS.md at capture time.)
+```
+PS> python scripts/verify_branch.py
+==================================================================
+VERIFY_BRANCH SELF-CHECK - repo: C:\Users\fcuto_qe9639w\clauseproof\clauseproof
+==================================================================
+[PASS] branch is not main - feat/construction-gate-mvp
+[PASS] forbidden paths not tracked/staged - 29 tracked, 0 staged path(s) clean
+[PASS] data/*.json parse cleanly - 4 file(s) checked
+[PASS] manifest required keys - 7 case(s) checked
+[PASS] STATUS.md exists and non-empty - 42856 byte(s)
+[PASS] unittest discover - Ran 116 tests in 0.162s | OK
+------------------------------------------------------------------
+RESULT: PASS - 6 check(s) passed, 0 warning(s)
+```
+
+## Zero-PII construction demo packages (commit 988784b)
+
+Commit `988784b` — `feat: add zero-PII construction demo draw packages`:
+- `scripts/make_construction_samples.py` (new): builds the gate policy plus
+  three SYNTHETIC, zero-PII draw packages exercising all three gate states
+  deterministically (fixed `generated_utc` 2027-01-02T00:00:00+00:00; vendor
+  "ABC Drywall LLC"; synthetic address):
+  - `pkg_clean_approve` -> `APPROVE_FOR_PAYMENT` (amount_at_risk 0.00).
+  - `pkg_hold_deficiencies` (expired COI + lien waiver shortfall + retainage
+    math mismatch) -> `HOLD_PAYMENT` (amount_at_risk 81,500.00).
+  - `pkg_inconclusive_missing` (missing COI expiration date + unreadable
+    waiver signature) -> `INCONCLUSIVE_MANUAL_REVIEW` (amount_at_risk
+    81,000.00).
+- `data/construction_demo_packages.json` (new, committed): the policy, the 3
+  packages, the expected decisions, and a `content_sha256` integrity digest
+  (canonical sorted-keys JSON excluding the digest itself) so the UI can
+  re-verify fixture integrity offline.
+- Script self-check asserts all three expected decisions, the three HOLD
+  reason codes (COI_EXPIRED, LIEN_WAIVER_SHORTFALL, RETAINAGE_MATH_MISMATCH),
+  and the recomputed digest. No API key, no network, no real personal data.
+
+### Generator self-check output (exact)
+```
+PS> python scripts/make_construction_samples.py
+wrote construction_demo_packages.json
+content_sha256=caa96597bb500ffedc7c25c3b5f8bd009721571ce5d162ce1f4eebe79336787a
+self-check pkg_clean_approve: APPROVE_FOR_PAYMENT == APPROVE_FOR_PAYMENT (amount_at_risk=0.00) PASS
+self-check pkg_hold_deficiencies: HOLD_PAYMENT == HOLD_PAYMENT (amount_at_risk=81,500.00) PASS
+self-check pkg_inconclusive_missing: INCONCLUSIVE_MANUAL_REVIEW == INCONCLUSIVE_MANUAL_REVIEW (amount_at_risk=81,000.00) PASS
+all self-checks passed
+```
+
+### Self-check gate (branch feat/construction-gate-mvp) (exact)
+(Captured before this STATUS update; the byte-count line reflects STATUS.md at capture time.)
+```
+PS> python scripts/verify_branch.py
+==================================================================
+VERIFY_BRANCH SELF-CHECK - repo: C:\Users\fcuto_qe9639w\clauseproof\clauseproof
+==================================================================
+[PASS] branch is not main - feat/construction-gate-mvp
+[PASS] forbidden paths not tracked/staged - 31 tracked, 0 staged path(s) clean
+[PASS] data/*.json parse cleanly - 5 file(s) checked
+[PASS] manifest required keys - 7 case(s) checked
+[PASS] STATUS.md exists and non-empty - 45639 byte(s)
+[PASS] unittest discover - Ran 116 tests in 0.053s | OK
+------------------------------------------------------------------
+RESULT: PASS - 6 check(s) passed, 0 warning(s)
+```
+
+## Construction gate UI & positioning README (this commit)
+
+This commit — `feat: add construction pay-app gate UI and positioning README`:
+- `app.py`: new PRIMARY tab "Construction Pay-App Gate" (the existing "Verify
+  Evidence" and "Offline Replay & Audit" tabs are unchanged and still work):
+  - Picks one of the 3 built-in draw packages with ZERO API key needed; first
+    re-verifies the fixture's `content_sha256` integrity and shows a green
+    banner (or refuses to run on mismatch).
+  - Renders the gate banner (`APPROVE_FOR_PAYMENT` / `HOLD_PAYMENT` /
+    `INCONCLUSIVE_MANUAL_REVIEW`), the exact dollar amount held at risk,
+    reason codes, and the 3-document check cards (Pay Application / Lien
+    Waiver / COI-ACORD 25) with PASS/FAIL/REVIEW status per check.
+  - Shows `injection_flags` (warnings only; they never override the gate).
+  - Interactive Unit Economics panel (sliders for all ASSUMED inputs) with
+    provenance tags and verified inputs displayed side by side.
+  - Downloadable SHA-256 gate audit summary JSON
+    (`gate_summary_sha256` over the decision payload).
+- `README.md`: top positioning now leads with "ClauseProof: Pre-Payment &
+  Compliance Gate for Construction" (Pay App + Lien Waiver + ACORD 25/COI),
+  links the zero-API-key demo packages, the unit economics model, the live
+  Nebius `1/4 -> 4/4` ablation, and adds an honest Limitations bullet: the 3
+  construction demo packages are SYNTHETIC zero-PII fixtures pending real
+  field sample expansion. Test count updated to 116.
+
+### Syntax check (exact)
+```
+PS> python -m py_compile app.py
+(no output - exit code 0)
+```
+
+### Unit tests (exact)
+```
+PS> python -m unittest discover -s . -p "test_*.py"
+Ran 116 tests in 0.078s
+
+OK
+```
+
+### Self-check gate (branch feat/construction-gate-mvp) (exact)
+(Captured before this STATUS update; the byte-count line reflects STATUS.md at capture time.)
+```
+PS> python scripts/verify_branch.py
+==================================================================
+VERIFY_BRANCH SELF-CHECK - repo: C:\Users\fcuto_qe9639w\clauseproof\clauseproof
+==================================================================
+[PASS] branch is not main - feat/construction-gate-mvp
+[PASS] forbidden paths not tracked/staged - 33 tracked, 0 staged path(s) clean
+[PASS] data/*.json parse cleanly - 5 file(s) checked
+[PASS] manifest required keys - 7 case(s) checked
+[PASS] STATUS.md exists and non-empty - 48384 byte(s)
+[PASS] unittest discover - Ran 116 tests in 0.052s | OK
 ------------------------------------------------------------------
 RESULT: PASS - 6 check(s) passed, 0 warning(s)
 ```

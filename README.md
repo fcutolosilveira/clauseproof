@@ -1,8 +1,37 @@
-# ClauseProof
+# ClauseProof: Pre-Payment & Compliance Gate for Construction
 
-Deterministic, privacy-first contract verification: local PII redaction, a
-vision-language (VL) extraction step on the Nebius Token Factory, and a pure
-Python rule engine that computes audit-grade verdicts - never LLM opinion.
+ClauseProof is a **pre-payment and compliance gate for construction draws**:
+before a subcontractor payment (a monthly "draw") is released, the platform
+checks the three documents that matter - the **Pay Application**, the
+**Lien Waiver**, and the **Certificate of Insurance (ACORD 25 / COI)** - with
+pure Python rules and holds the exact dollar amount at risk until every
+deficiency is resolved.
+
+Under the hood it is also a deterministic, privacy-first contract-verification
+engine: local PII redaction, a vision-language (VL) extraction step on the
+Nebius Token Factory, and a pure Python rule engine that computes
+audit-grade verdicts - never LLM opinion.
+
+## Try the construction gate without an API key
+
+The demo app ships with 3 synthetic, zero-PII draw packages (regenerate with
+`python scripts/make_construction_samples.py`):
+
+- `pkg_clean_approve` -> `APPROVE_FOR_PAYMENT`
+- `pkg_hold_deficiencies` (expired COI + lien waiver shortfall + retainage
+  math mismatch) -> `HOLD_PAYMENT` ($81,500.00 held)
+- `pkg_inconclusive_missing` (missing COI expiration + unreadable signature)
+  -> `INCONCLUSIVE_MANUAL_REVIEW` ($81,000.00 held)
+
+```powershell
+pip install -r requirements.txt
+streamlit run app.py    # open the "Construction Pay-App Gate" tab
+```
+
+Each run shows the 3-document check cards (Pay App / Lien Waiver / COI), the
+gate banner, the exact dollar amount held at risk, reason codes, an
+interactive unit-economics panel that tags every number `VERIFIED` vs
+`ASSUMED`, and a downloadable SHA-256 audit summary of the gate decision.
 
 ## Why ClauseProof is different
 
@@ -42,6 +71,26 @@ SHA-256 offline audit bundle
           (verify_audit_bundle -> integrity + deterministic replay, no API key)
 ```
 
+## Unit economics (transparent)
+
+`economics.py` models the monthly draw-verification business and tags every
+input `VERIFIED` or `ASSUMED` (`compute_unit_economics` returns a
+`provenance_tags` map):
+
+- VERIFIED: Nebius Token Factory published pricing for
+  `nvidia/Nemotron-3.5-Super-VL` ($0.30/M input, $0.90/M output) and our
+  measured smoke-test token range (1,347-3,596 total tokens per
+  single-image verification, recorded verbatim in `STATUS.md`).
+- ASSUMED (configurable): monthly_draws=100, docs_per_draw=3,
+  tokens_in_per_doc=2,500, tokens_out_per_doc=150,
+  manual_minutes_saved_per_clean_draw=12, analyst_hourly_usd=$45,
+  price_per_draw_usd=$4, platform_fee_usd=$199.
+
+With the defaults: inference cost ~$0.0027/draw, ~$599 monthly revenue,
+~99.9% gross margin, ~20 analyst-hours saved/month (~$900), customer net ROI
+~1.50x, break-even at ~40 draws/month. Interactive sliders live in the
+"Construction Pay-App Gate" tab; the technical engine is `construction_rules.py`.
+
 ## Direct Nebius Token Factory integration
 
 ClauseProof calls Nebius directly - no third-party router, no proxy:
@@ -76,7 +125,7 @@ failure -> `unclear_fields` -> deterministic `INCONCLUSIVE`).
     **1,249-3,432** total tokens per run; AFTER latencies **1.86-3.64 s** with
     **1,347-3,596** total tokens per run. One sample per case: treat this as a
     smoke result, not a statistical claim.
-- **87 stdlib unit + adversarial tests** (zero API calls;
+- **116 stdlib unit + adversarial tests** (zero API calls;
   `python -m unittest discover -s . -p "test_*.py"`): cross-document
   consistency, prompt-injection (in context AND inside model output),
   tamper-detection, tolerance boundaries, offline audit-bundle replay.
@@ -113,6 +162,10 @@ in `data/dataset_manifest.json`.
   `COMPETITIVE_NOTES.md`) are future work.
 - **Pillow optional:** live samples are saved at original size when Pillow is
   not installed (the ~1280px cap applies only when it is).
+- **Synthetic construction fixtures:** the 3 demo draw packages are synthetic
+  zero-PII fixtures (deterministic, SHA-256-verified via
+  `data/construction_demo_packages.json`); real field samples are pending
+  expansion of the dataset.
 
 ## Run it locally
 
