@@ -7,7 +7,7 @@ CODE, never by free-form LLM opinion.
 Rule schema:
     rule = {
         "type": "invoice_date_and_total" | "final_invoice_required"
-              | "visual_condition_check",
+              | "visual_condition_check" | "cross_doc_consistency",
         "parameters": {...},                 # rule-specific knobs
         "required_evidence_fields": [...],   # optional; evaluator has defaults
     }
@@ -44,6 +44,7 @@ is treated as decimal separator.
 from __future__ import annotations
 
 import datetime
+import re
 
 VERDICT_COMPLIANT = "COMPLIANT"
 VERDICT_NON_COMPLIANT = "NON_COMPLIANT"
@@ -60,12 +61,19 @@ MANIFEST_CASE_TO_RULE_TYPE = {
     "inv_02": "final_invoice_required",
     "dmg_01": "visual_condition_check",
     "dmg_02": "visual_condition_check",
+    "hud_52641a": "cross_doc_consistency",
 }
 
 _DEFAULT_REQUIRED_EVIDENCE = {
     "invoice_date_and_total": ["invoice_date", "total", "line_items"],
     "final_invoice_required": ["document_type"],
     "visual_condition_check": ["observation_status"],
+    "cross_doc_consistency": [
+        "base_party_name", "base_address",
+        "base_effective_date", "base_expiration_date",
+        "doc_party_name", "doc_address",
+        "doc_effective_date", "doc_expiration_date",
+    ],
 }
 
 
@@ -114,6 +122,15 @@ def _parse_date(value):
         except ValueError:
             continue
     return None
+
+
+def _normalize_text(value) -> str:
+    """Normalize free text for deterministic comparison: lowercase, punctuation
+    stripped to spaces, whitespace collapsed."""
+    if not isinstance(value, str):
+        return ""
+    text = re.sub(r"[^\w\s]", " ", value.casefold())
+    return " ".join(text.split())
 
 
 def _aggregate(checks: list) -> str:
@@ -343,10 +360,87 @@ def _eval_visual_condition_check(rule: dict, evidence: dict) -> list:
     return checks
 
 
+def _eval_cross_doc_consistency(rule: dict, evidence: dict) -> list:
+    """Compare a base document with an addendum/invoice (mapped to hud_52641a).
+
+    Checks normalized party name and property/entity address equality, plus
+    effective/expiration date alignment (exact match by default; either check
+    can be disabled via `require_effective_match` / `require_expiration_match`).
+    Missing, unclear or unparseable fields yield INCONCLUSIVE, never a guess.
+    """
+    params = rule.get("parameters") or {}
+    checks = []
+
+    missing = _missing_required(rule, evidence)
+    if missing:
+        checks.append(_check(
+            "required_evidence", "INCONCLUSIVE",
+            "missing/unreadable: " + ", ".join(missing),
+            ["MISSING_REQUIRED_EVIDENCE"],
+        ))
+        return checks
+
+    base_party = _normalize_text(evidence.get("base_party_name"))
+    doc_party = _normalize_text(evidence.get("doc_party_name"))
+    if base_party and doc_party:
+        party_match = base_party == doc_party
+        checks.append(_check(
+            "party_name_match", "PASS" if party_match else "FAIL",
+            f"base {base_party!r} vs doc {doc_party!r}",
+            ["PARTY_NAME_MATCH"] if party_match else ["PARTY_NAME_MISMATCH"],
+        ))
+    else:
+        checks.append(_check("party_name_match", "INCONCLUSIVE",
+                             "unreadable party name(s)",
+                             ["UNREADABLE_PARTY_NAME"]))
+
+    base_address = _normalize_text(evidence.get("base_address"))
+    doc_address = _normalize_text(evidence.get("doc_address"))
+    if base_address and doc_address:
+        address_match = base_address == doc_address
+        checks.append(_check(
+            "address_match", "PASS" if address_match else "FAIL",
+            f"base {base_address!r} vs doc {doc_address!r}",
+            ["ADDRESS_MATCH"] if address_match else ["ADDRESS_MISMATCH"],
+        ))
+    else:
+        checks.append(_check("address_match", "INCONCLUSIVE",
+                             "unreadable address(es)",
+                             ["UNREADABLE_ADDRESS"]))
+
+    alignments = (
+        ("effective_date_alignment", "require_effective_match",
+         "base_effective_date", "doc_effective_date",
+         "EFFECTIVE_DATE_ALIGNED", "EFFECTIVE_DATE_MISMATCH"),
+        ("expiration_date_alignment", "require_expiration_match",
+         "base_expiration_date", "doc_expiration_date",
+         "EXPIRATION_DATE_ALIGNED", "EXPIRATION_DATE_MISMATCH"),
+    )
+    for name, param, base_field, doc_field, pass_code, fail_code in alignments:
+        if not bool(params.get(param, True)):
+            continue
+        base_date = _parse_date(evidence.get(base_field))
+        doc_date = _parse_date(evidence.get(doc_field))
+        if base_date is None or doc_date is None:
+            checks.append(_check(name, "INCONCLUSIVE",
+                                 f"unparseable {base_field} or {doc_field}",
+                                 ["UNPARSEABLE_DATE"]))
+        else:
+            aligned = base_date == doc_date
+            checks.append(_check(
+                name, "PASS" if aligned else "FAIL",
+                f"base {base_date.isoformat()} vs doc {doc_date.isoformat()}",
+                [pass_code] if aligned else [fail_code],
+            ))
+
+    return checks
+
+
 RULE_EVALUATORS = {
     "invoice_date_and_total": _eval_invoice_date_and_total,
     "final_invoice_required": _eval_final_invoice_required,
     "visual_condition_check": _eval_visual_condition_check,
+    "cross_doc_consistency": _eval_cross_doc_consistency,
 }
 
 

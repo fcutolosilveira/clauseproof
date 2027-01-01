@@ -261,6 +261,7 @@ class TestDispatchAndSchema(unittest.TestCase):
         self.assertEqual(MANIFEST_CASE_TO_RULE_TYPE["inv_02"], "final_invoice_required")
         self.assertEqual(MANIFEST_CASE_TO_RULE_TYPE["dmg_01"], "visual_condition_check")
         self.assertEqual(MANIFEST_CASE_TO_RULE_TYPE["dmg_02"], "visual_condition_check")
+        self.assertEqual(MANIFEST_CASE_TO_RULE_TYPE["hud_52641a"], "cross_doc_consistency")
 
 
 if __name__ == "__main__":

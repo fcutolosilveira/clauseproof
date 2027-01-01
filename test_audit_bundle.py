@@ -136,6 +136,20 @@ class TestBuildAndVerify(unittest.TestCase):
         with self.assertRaises(TypeError):
             build_audit_bundle(None, RULE)  # type: ignore[arg-type]
 
+    def test_injection_flags_preserved_in_bundle(self):
+        trace = _trace()
+        trace["injection_flags"] = ["context:ignore_previous_instructions"]
+        bundle = build_audit_bundle(trace, RULE,
+                                    redacted_context="Lease requires watertight premises.",
+                                    image_sha256=IMAGE_SHA)
+        self.assertEqual(bundle["injection_flags"],
+                         ["context:ignore_previous_instructions"])
+        report = verify_audit_bundle(bundle, RULE)
+        self.assertTrue(report["integrity_ok"])
+        self.assertTrue(report["replay_match"])
+        text = json.dumps(bundle, sort_keys=True, ensure_ascii=True)
+        self.assertIn("context:ignore_previous_instructions", text)
+
 
 if __name__ == "__main__":
     unittest.main()

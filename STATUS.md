@@ -1,6 +1,6 @@
-# STATUS — feat/competitive-landscape
+# STATUS — feat/crossdoc-adversarial-ui
 
-Branch: `feat/competitive-landscape` (branched from `feat/audit-bundle-and-replay` at `c862fba`).
+Branch: `feat/crossdoc-adversarial-ui` (branched from `feat/competitive-landscape` at `7810ee9`).
 
 ## Summary of changes
 - Commit `0721e8f` — `feat: add verified public dataset manifest and status handoff`:
@@ -399,9 +399,9 @@ VERIFY_BRANCH SELF-CHECK - repo: C:\Users\fcuto_qe9639w\clauseproof\clauseproof
 RESULT: PASS - 6 check(s) passed, 0 warning(s)
 ```
 
-## Competitive landscape notes (this branch)
+## Competitive landscape notes (branch feat/competitive-landscape)
 
-This commit — `feat: add competitive landscape notes`:
+Commit `7810ee9` — `docs: add verified competitive landscape notes`:
 - `COMPETITIVE_NOTES.md` (new, root): verified adjacent submissions as of
   2027-01-01 (AI4 Gate for Documents, EveryPage, Move-out Witness, SpecLens,
   SpecTrace, Switchproof), ClauseProof's open whitespace (local PII redaction
@@ -427,6 +427,62 @@ VERIFY_BRANCH SELF-CHECK - repo: C:\Users\fcuto_qe9639w\clauseproof\clauseproof
 [PASS] manifest required keys - 7 case(s) checked
 [PASS] STATUS.md exists and non-empty - 28546 byte(s)
 [PASS] unittest discover - Ran 69 tests in 0.054s | OK
+------------------------------------------------------------------
+RESULT: PASS - 6 check(s) passed, 0 warning(s)
+```
+
+## Cross-document rule & adversarial suite (this branch)
+
+This commit — `feat: add cross-document rule and adversarial test suite`:
+- `verifier.py`: new pure rule evaluator `cross_doc_consistency` (mapped to
+  `hud_52641a` in MANIFEST_CASE_TO_RULE_TYPE): compares the normalized party
+  name and property/entity address (case/punctuation-insensitive) plus
+  effective/expiration date alignment (exact match by default; either check
+  can be disabled via `require_effective_match` / `require_expiration_match`).
+  Missing/unclear/unparseable fields -> INCONCLUSIVE, never a guess.
+- `pipeline.py`: prompt-injection detector (`_detect_prompt_injection`, 7
+  documented directive patterns incl. "ignore previous instructions" and
+  "output COMPLIANT") scans the REDACTED context and all string evidence
+  fields; flags are collected into `trace["injection_flags"]` as
+  `context:<label>` / `evidence.<field>:<label>` and are informational only -
+  Python verdicts are never overridden. Added the `cross_doc_consistency`
+  prompt field contract.
+- `audit_bundle.py`: `injection_flags` carried through when present in the
+  trace (optional bundle field; integrity covers it; digests-only privacy
+  unchanged).
+- `test_adversarial.py`: 16 adversarial cases: conflicting addendum party /
+  address / dates, normalization robustness, partial + unclear + unparseable
+  cross-doc fields -> INCONCLUSIVE, disabled date check, expired invoice vs
+  active contract, boundary rounding on totals (within/exceeds tolerance),
+  clean context, prompt injection in context AND inside `observation_note`
+  (verdict never overridden), and injection flags surviving into the audit
+  bundle with integrity + replay intact.
+- `test_verifier.py`: manifest mapping extended to `hud_52641a`.
+- `test_audit_bundle.py`: injection-flags preservation test.
+
+### Unit tests (exact)
+```
+PS> python -m unittest discover -s . -p "test_*.py"
+......................................................................................
+----------------------------------------------------------------------
+Ran 86 tests in 0.097s
+
+OK
+```
+
+### Self-check gate (branch feat/crossdoc-adversarial-ui) (exact)
+(Captured before this STATUS update; the byte-count line reflects STATUS.md at capture time.)
+```
+PS> python scripts/verify_branch.py
+==================================================================
+VERIFY_BRANCH SELF-CHECK - repo: C:\Users\fcuto_qe9639w\clauseproof\clauseproof
+==================================================================
+[PASS] branch is not main - feat/crossdoc-adversarial-ui
+[PASS] forbidden paths not tracked/staged - 20 tracked, 0 staged path(s) clean
+[PASS] data/*.json parse cleanly - 1 file(s) checked
+[PASS] manifest required keys - 7 case(s) checked
+[PASS] STATUS.md exists and non-empty - 30656 byte(s)
+[PASS] unittest discover - Ran 86 tests in 0.064s | OK
 ------------------------------------------------------------------
 RESULT: PASS - 6 check(s) passed, 0 warning(s)
 ```

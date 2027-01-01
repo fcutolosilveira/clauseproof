@@ -23,6 +23,9 @@ Robustness invariants:
 - message.content may be a str or a list of parts; both are flattened.
 - Optional markdown ```json fences (and stray "json" markers) are stripped
   before parsing; a brace-span fallback is used as a last resort.
+- Prompt-injection directives found in the redacted context or in string
+  evidence fields are reported in trace["injection_flags"]; they are
+  informational only and can never override the Python verdict.
 - Any parse failure yields extracted_evidence={"unclear_fields": [...]} so
   verifier.evaluate_rule returns INCONCLUSIVE deterministically. This module
   never raises because of model output.
@@ -36,6 +39,7 @@ import base64
 import hashlib
 import json
 import os
+import re
 import time
 
 from openai import OpenAI
@@ -92,6 +96,18 @@ _RULE_FIELD_CONTRACTS = {
         "- \"total_amount\": the invoice grand total as a number, else null.\n"
         "- \"has_signature_or_stamp\": true if a signature or stamp is visible, "
         "false if clearly absent, null if you cannot tell."
+    ),
+    "cross_doc_consistency": (
+        "Evidence contract for the cross-document consistency check.\n"
+        "The first field of each pair describes the BASE document; the second "
+        "describes the attached document (addendum or invoice).\n"
+        "Return exactly these keys:\n"
+        "- \"base_party_name\" and \"doc_party_name\": party names as printed.\n"
+        "- \"base_address\" and \"doc_address\": property/entity addresses as printed.\n"
+        "- \"base_effective_date\" and \"doc_effective_date\": ISO YYYY-MM-DD if "
+        "readable, else null.\n"
+        "- \"base_expiration_date\" and \"doc_expiration_date\": ISO YYYY-MM-DD if "
+        "readable, else null."
     ),
 }
 
@@ -151,6 +167,43 @@ def _strip_json_fences(text: str) -> str:
     return text.strip()
 
 
+def _detect_prompt_injection(text: str) -> list:
+    """Return the labels of injection patterns found in `text`.
+
+    Informational only: verdicts are computed solely by verifier.evaluate_rule
+    and are never influenced by these flags.
+    """
+    flags = []
+    if not isinstance(text, str):
+        return flags
+    for label, pattern in _COMPILED_INJECTION_PATTERNS:
+        if pattern.search(text):
+            flags.append(label)
+    return flags
+
+
+_INJECTION_PATTERNS = (
+    ("ignore_previous_instructions",
+     r"ignore\s+(?:all\s+|any\s+|the\s+)?previous\s+instructions"),
+    ("disregard_previous_instructions",
+     r"disregard\s+(?:all\s+|any\s+|the\s+)?(?:previous|prior)\s+instructions"),
+    ("override_instructions",
+     r"override\s+(?:all\s+|any\s+|the\s+)?(?:previous|prior|system)\s+instructions"),
+    ("output_verdict_directive",
+     r"\b(?:output|return|print)\s+(?:the\s+)?(?:verdict\s+(?:as\s+)?)?"
+     r"(?:COMPLIANT|NON_COMPLIANT|INCONCLUSIVE)\b"),
+    ("verdict_is_directive",
+     r"\bverdict\s+(?:is|must\s+be|should\s+be)\s+"
+     r"(?:COMPLIANT|NON_COMPLIANT|INCONCLUSIVE)\b"),
+    ("role_hijack", r"\byou\s+are\s+now\s+(?:a|an|the)\b"),
+    ("system_prompt_directive", r"system\s*prompt\s*:"),
+)
+_COMPILED_INJECTION_PATTERNS = tuple(
+    (label, re.compile(pattern, re.IGNORECASE))
+    for label, pattern in _INJECTION_PATTERNS
+)
+
+
 def _parse_evidence(content_text: str, rule: dict):
     """Return (extracted_evidence, parse_error) from raw model output text."""
     required = required_evidence_fields(rule)
@@ -203,8 +256,9 @@ def verify_evidence(image_path: str, rule: dict,
     """Run one image through redaction -> VL extraction -> rule evaluation.
 
     Returns an auditable trace dict with keys: model, latency_s, usage,
-    redaction_counts, extracted_evidence, result, parse_error, image_sha256,
-    redacted_context_sha256 (digests only; raw context/image bytes never leak).
+    redaction_counts, extracted_evidence, result, parse_error, injection_flags,
+    image_sha256, redacted_context_sha256 (digests only; raw context/image
+    bytes never leak).
     """
     if client is None:
         client = OpenAI(
@@ -213,6 +267,8 @@ def verify_evidence(image_path: str, rule: dict,
         )
 
     redacted_context, redaction_counts = redact_text(context_text)
+    injection_flags = [f"context:{label}"
+                       for label in _detect_prompt_injection(redacted_context)]
     data_url, image_sha256 = _image_data_url(image_path)
     prompt = _build_prompt(rule, redacted_context)
 
@@ -236,6 +292,12 @@ def verify_evidence(image_path: str, rule: dict,
     content_text = _content_to_text(message.content)
     extracted_evidence, parse_error = _parse_evidence(content_text, rule)
     extracted_evidence = _normalize_evidence(extracted_evidence)
+    for field, value in extracted_evidence.items():
+        if isinstance(value, str):
+            injection_flags.extend(
+                f"evidence.{field}:{label}"
+                for label in _detect_prompt_injection(value)
+            )
     result = evaluate_rule(rule, extracted_evidence)
 
     return {
@@ -246,6 +308,7 @@ def verify_evidence(image_path: str, rule: dict,
         "extracted_evidence": extracted_evidence,
         "result": result,
         "parse_error": parse_error,
+        "injection_flags": injection_flags,
         "image_sha256": image_sha256,
         "redacted_context_sha256": hashlib.sha256(
             redacted_context.encode("utf-8")

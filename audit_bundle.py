@@ -15,8 +15,9 @@ integrity can be verified offline with `verify_audit_bundle`:
 
 Privacy: the bundle NEVER contains raw context text (redacted or not) or image
 bytes - only SHA-256 digests. `build_audit_bundle` whitelists exactly the
-fields listed below and ignores any other keys in `trace`, so raw text cannot
-leak even if a future trace carries it.
+fields listed below (plus optional `injection_flags` when present in the
+trace) and ignores any other keys, so raw text cannot leak even if a future
+trace carries it.
 """
 
 from __future__ import annotations
@@ -88,6 +89,8 @@ def build_audit_bundle(trace: dict, rule: dict,
         "latency_s": trace.get("latency_s", 0.0),
         "parse_error": trace.get("parse_error"),
     }
+    if "injection_flags" in trace:
+        bundle["injection_flags"] = trace["injection_flags"]
     bundle["bundle_sha256"] = _sha256_hex_mapping(bundle)
     return bundle
 
