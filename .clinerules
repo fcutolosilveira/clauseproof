@@ -5,3 +5,4 @@
 3. Never edit files unrelated to the current task.
 4. Always update `STATUS.md` at the repo root with: branch name, summary of changes, exact verification output, and open blockers (write "None" if clean).
 5. Before concluding any task, run `python scripts/verify_branch.py` and paste its final PASS/FAIL output; fix failures and re-run until PASS.
+6. Read `COMPETITIVE_NOTES.md` at the repo root before designing new features; honor its verified-landscape findings and quality bars.

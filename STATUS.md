@@ -1,6 +1,6 @@
-# STATUS — feat/audit-bundle-and-replay
+# STATUS — feat/competitive-landscape
 
-Branch: `feat/audit-bundle-and-replay` (branched from `feat/prompt-field-contracts` at `0719059`).
+Branch: `feat/competitive-landscape` (branched from `feat/audit-bundle-and-replay` at `c862fba`).
 
 ## Summary of changes
 - Commit `0721e8f` — `feat: add verified public dataset manifest and status handoff`:
@@ -346,9 +346,9 @@ VERIFY_BRANCH SELF-CHECK - repo: C:\Users\fcuto_qe9639w\clauseproof\clauseproof
 RESULT: PASS - 6 check(s) passed, 0 warning(s)
 ```
 
-## Audit bundle (this branch)
+## Audit bundle (branch feat/audit-bundle-and-replay)
 
-This commit — `feat: add offline-verifiable audit bundle`:
+Commit `c862fba` — `feat: add offline-verifiable audit bundle and replay`:
 - `audit_bundle.py` (stdlib: hashlib/json/datetime/pathlib; no new deps):
   - `ENGINE_VERSION = "0.1.0"`.
   - `build_audit_bundle(trace, rule, redacted_context="", image_sha256="")` builds a
@@ -399,15 +399,52 @@ VERIFY_BRANCH SELF-CHECK - repo: C:\Users\fcuto_qe9639w\clauseproof\clauseproof
 RESULT: PASS - 6 check(s) passed, 0 warning(s)
 ```
 
+## Competitive landscape notes (this branch)
+
+This commit — `feat: add competitive landscape notes`:
+- `COMPETITIVE_NOTES.md` (new, root): verified adjacent submissions as of
+  2027-01-01 (AI4 Gate for Documents, EveryPage, Move-out Witness, SpecLens,
+  SpecTrace, Switchproof), ClauseProof's open whitespace (local PII redaction
+  before cloud VL calls; multi-document/cross-page verification; pure
+  deterministic rule engine - no competitor found combining all three), and the
+  two quality bars: offline-verifiable audit bundle (SHA-256 + replay: matched
+  by `audit_bundle.py`; Ed25519 signing still open) and adversarial per-slice
+  evaluation (open work per VALIDATION_CHECKLIST.md).
+- `.clinerules`: added rule 6 - read `COMPETITIVE_NOTES.md` before designing
+  new features.
+- Documentation-only commit: no code changes; test suite unchanged (69 tests).
+
+### Self-check gate (branch feat/competitive-landscape) (exact)
+(Captured before this STATUS update; the byte-count line reflects STATUS.md at capture time.)
+```
+PS> python scripts/verify_branch.py
+==================================================================
+VERIFY_BRANCH SELF-CHECK - repo: C:\Users\fcuto_qe9639w\clauseproof\clauseproof
+==================================================================
+[PASS] branch is not main - feat/competitive-landscape
+[PASS] forbidden paths not tracked/staged - 19 tracked, 0 staged path(s) clean
+[PASS] data/*.json parse cleanly - 1 file(s) checked
+[PASS] manifest required keys - 7 case(s) checked
+[PASS] STATUS.md exists and non-empty - 28546 byte(s)
+[PASS] unittest discover - Ran 69 tests in 0.054s | OK
+------------------------------------------------------------------
+RESULT: PASS - 6 check(s) passed, 0 warning(s)
+```
+
 ## Open items / blockers
 - Pillow is not installed in the venv: samples were saved at original size (no
   1280px cap); install Pillow or rely on the documented as-is fallback.
 - Evaluation depth per VALIDATION_CHECKLIST.md still open: expand beyond the 7
   manifest cases toward 10-15 cases with precision/recall and error-slice
-  tracking, and run the anti-wrapper benchmark against raw chat prompts.
+  tracking, and run the anti-wrapper benchmark against raw chat prompts; the
+  adversarial slices from COMPETITIVE_NOTES.md (conflicting clauses, outdated
+  attachments, prompt injection inside documents, partial/visual PII) are part
+  of this gap.
 - The 4/4 live tally is one run per case at temperature 0.0; treat it as a
   smoke result rather than a statistical claim.
 - Audit bundles are not yet persisted per run: wire `build_audit_bundle` into
   `run_live_eval.py` output (one JSON bundle per run under data/samples/) in a
   future commit.
+- Ed25519 signing of audit bundles (AI4 Gate quality bar) is not implemented;
+  SHA-256 + offline replay is shipped.
 - No correctness bugs known in the deterministic layer.
