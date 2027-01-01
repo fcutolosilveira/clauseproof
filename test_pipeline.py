@@ -109,6 +109,43 @@ class TestDefensiveExtraction(PipelineTestCase):
                       trace["result"]["reason_codes"])
 
 
+class TestPromptContracts(PipelineTestCase):
+    def test_visual_prompt_contains_claimed_condition_and_enum(self):
+        client = _fake_client('{"observation_status": "ok"}')
+        verify_evidence(self.image_path, self._visual_rule(), "", client=client)
+        prompt = (client.chat.completions.create.call_args.kwargs
+                  ["messages"][0]["content"][0]["text"])
+        self.assertIn("watertight_ceiling", prompt)
+        for token in ('"ok"', '"damaged"', '"unclear"'):
+            self.assertIn(token, prompt)
+
+    def test_final_invoice_prompt_requests_description_flag(self):
+        rule = {"type": "final_invoice_required",
+                "parameters": {"require_final_invoice": True}}
+        client = _fake_client('{"document_type": "PROFORMA INVOICE", '
+                              '"line_items_have_descriptions": true}')
+        trace = verify_evidence(self.image_path, rule, "", client=client)
+        prompt = (client.chat.completions.create.call_args.kwargs
+                  ["messages"][0]["content"][0]["text"])
+        self.assertIn("document_type", prompt)
+        self.assertIn("line_items_have_descriptions", prompt)
+        self.assertEqual(trace["result"]["verdict"], "NON_COMPLIANT")
+        self.assertIn("PROFORMA_INVOICE_NOT_FINAL", trace["result"]["reason_codes"])
+
+    def test_total_amount_alias_is_normalized_for_verifier(self):
+        rule = {
+            "type": "invoice_date_and_total",
+            "parameters": {"window_start": "2024-01-01", "window_end": "2024-12-31"},
+        }
+        content = ('{"invoice_date": "2024-06-15", "total_amount": 100.0, '
+                   '"line_items": [40.0, 60.0], "has_signature_or_stamp": true}')
+        client = _fake_client(content)
+        trace = verify_evidence(self.image_path, rule, "", client=client)
+        self.assertEqual(trace["extracted_evidence"]["total"], 100.0)
+        self.assertEqual(trace["extracted_evidence"]["signature_or_stamp"], True)
+        self.assertEqual(trace["result"]["verdict"], "COMPLIANT")
+
+
 class TestCallContract(PipelineTestCase):
     def test_call_parameters_and_model_name(self):
         client = _fake_client('{"observation_status": "ok"}')

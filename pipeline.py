@@ -7,6 +7,12 @@ Connects the three layers:
      with maxItems: that combination is known to cause model loops).
   3. verifier.evaluate_rule    - deterministic, code-based verdict.
 
+Per-rule prompt field contracts live in _RULE_FIELD_CONTRACTS: they pass
+claimed_condition into the prompt, constrain value vocabularies (e.g.
+observation_status in ok/damaged/unclear) and the pipeline normalizes
+model-friendly names (total_amount -> total, has_signature_or_stamp ->
+signature_or_stamp) before evaluation. No strict JSON schema with maxItems.
+
 Privacy invariants:
 - context_text is ALWAYS redacted locally (pii_redactor.redact_text) BEFORE
   the prompt is built; raw context text is never sent anywhere.
@@ -47,13 +53,46 @@ _MIME_BY_EXT = {
     ".webp": "image/webp",
 }
 
-_PROMPT_TEMPLATE = (
+_BASE_PROMPT = (
     "You are extracting structured evidence for a compliance check. "
-    "Respond with ONLY a valid JSON object (no markdown, no commentary) "
-    "containing these keys: {fields}. "
-    "Use null for any value you cannot read confidently, and list the names of "
-    "unreadable keys in an extra \"unclear_fields\" array. {context_block}"
+    "Respond with ONLY a valid JSON object (no markdown fences, no commentary). "
+    "Use null for any value you cannot read confidently. Always include an "
+    "\"unclear_fields\" array listing the names of keys you could not read "
+    "reliably; use [] when every requested key was readable."
 )
+
+_RULE_FIELD_CONTRACTS = {
+    "visual_condition_check": (
+        "Evidence contract for the visual condition check.\n"
+        "The rule claims this condition: {claimed_condition}\n"
+        "Return exactly these keys:\n"
+        "- \"observation_status\": one of ONLY \"ok\" (claimed condition clearly "
+        "met, no visible damage), \"damaged\" (visible damage, leak, stripped or "
+        "missing material, or any defect contradicting the claimed condition), or "
+        "\"unclear\" (image blurry, ambiguous, or not showing the subject).\n"
+        "- \"observation_note\": a short string (max ~20 words) describing what "
+        "you see and why you chose that status, for auditability."
+    ),
+    "final_invoice_required": (
+        "Evidence contract for the final-invoice check.\n"
+        "Return exactly these keys:\n"
+        "- \"document_type\": the exact document heading you see, verbatim, "
+        "e.g. \"PROFORMA INVOICE\" or \"TAX INVOICE\".\n"
+        "- \"line_items_have_descriptions\": true if the line items carry "
+        "readable descriptions, false if they do not, null if you cannot tell."
+    ),
+    "invoice_date_and_total": (
+        "Evidence contract for the invoice date and total check.\n"
+        "Return exactly these keys:\n"
+        "- \"invoice_date\": the invoice date as ISO YYYY-MM-DD if readable, "
+        "else null.\n"
+        "- \"line_items\": a list of line-item amounts, as plain numbers or as "
+        "objects with an \"amount\" number, e.g. [10.5] or [{\"amount\": 10.5}].\n"
+        "- \"total_amount\": the invoice grand total as a number, else null.\n"
+        "- \"has_signature_or_stamp\": true if a signature or stamp is visible, "
+        "false if clearly absent, null if you cannot tell."
+    ),
+}
 
 
 def _image_data_url(image_path: str) -> str:
@@ -69,10 +108,18 @@ def _image_data_url(image_path: str) -> str:
 
 
 def _build_prompt(rule: dict, redacted_context: str) -> str:
-    fields = ", ".join(required_evidence_fields(rule))
-    context_block = (f"Context (PII redacted): {redacted_context}"
-                     if redacted_context else "")
-    return _PROMPT_TEMPLATE.format(fields=fields, context_block=context_block)
+    rule_type = rule.get("type") if isinstance(rule, dict) else None
+    params = (rule.get("parameters") or {}) if isinstance(rule, dict) else {}
+    contract = _RULE_FIELD_CONTRACTS.get(rule_type)
+    if contract is None:
+        field_names = required_evidence_fields(rule) if isinstance(rule, dict) else []
+        contract = ("Evidence contract.\nReturn exactly these keys: "
+                    + ", ".join(field_names) + ".")
+    contract = contract.replace("{claimed_condition}",
+                                str(params.get("claimed_condition", "")))
+    if redacted_context:
+        contract += f"\n\nContext (PII redacted): {redacted_context}"
+    return f"{_BASE_PROMPT}\n\n{contract}"
 
 
 def _content_to_text(content) -> str:
@@ -122,6 +169,32 @@ def _parse_evidence(content_text: str, rule: dict):
             f"model output was not valid JSON: {content_text[:120]!r}")
 
 
+_EVIDENCE_ALIASES = {
+    "total_amount": "total",
+    "has_signature_or_stamp": "signature_or_stamp",
+}
+
+
+def _normalize_evidence(evidence: dict) -> dict:
+    """Map model-friendly key names to the verifier's canonical names.
+
+    Pure extraction-layer normalization: verifier.py rule logic is untouched.
+    """
+    normalized = dict(evidence) if isinstance(evidence, dict) else {}
+    for alias, canonical in _EVIDENCE_ALIASES.items():
+        if canonical not in normalized and alias in normalized:
+            normalized[canonical] = normalized[alias]
+    line_items = normalized.get("line_items")
+    if isinstance(line_items, list):
+        normalized["line_items"] = [
+            {"amount": item}
+            if isinstance(item, (int, float)) and not isinstance(item, bool)
+            else item
+            for item in line_items
+        ]
+    return normalized
+
+
 def verify_evidence(image_path: str, rule: dict,
                     context_text: str = "", client=None) -> dict:
     """Run one image through redaction -> VL extraction -> rule evaluation.
@@ -158,6 +231,7 @@ def verify_evidence(image_path: str, rule: dict,
     message = response.choices[0].message
     content_text = _content_to_text(message.content)
     extracted_evidence, parse_error = _parse_evidence(content_text, rule)
+    extracted_evidence = _normalize_evidence(extracted_evidence)
     result = evaluate_rule(rule, extracted_evidence)
 
     return {

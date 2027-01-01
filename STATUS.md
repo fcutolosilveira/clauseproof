@@ -1,6 +1,6 @@
-# STATUS — feat/live-eval-runner
+# STATUS — feat/prompt-field-contracts
 
-Branch: `feat/live-eval-runner` (branched from `feat/e2e-vl-pipeline` at `a47fb04`).
+Branch: `feat/prompt-field-contracts` (branched from `feat/live-eval-runner` at `38d1af0`).
 
 ## Summary of changes
 - Commit `0721e8f` — `feat: add verified public dataset manifest and status handoff`:
@@ -134,9 +134,9 @@ VERIFY_BRANCH SELF-CHECK - repo: C:\Users\fcuto_qe9639w\clauseproof\clauseproof
 RESULT: PASS - 6 check(s) passed, 0 warning(s)
 ```
 
-## Live evaluation runner (this branch)
+## Live evaluation runner (branch feat/live-eval-runner)
 
-This commit — `feat: add live evaluation runner`:
+Commit `38d1af0` — `feat: add live evaluation runner against verified samples`:
 - `.gitignore` now ignores `data/samples/` so downloaded binary images stay local.
 - `scripts/run_live_eval.py`: resolves direct image URLs for `inv_02`, `dmg_01`, `dmg_02`
   from `data/dataset_manifest.json` via the Wikimedia Commons API
@@ -235,13 +235,123 @@ VERIFY_BRANCH SELF-CHECK - repo: C:\Users\fcuto_qe9639w\clauseproof\clauseproof
 RESULT: PASS - 6 check(s) passed, 0 warning(s)
 ```
 
+## Prompt field contracts (this branch)
+
+This commit — `feat: add per-rule prompt field contracts`:
+- `pipeline.py` builds per-rule extraction prompts (`_RULE_FIELD_CONTRACTS`);
+  `verifier.py` rule logic is untouched; still no strict JSON schema with `maxItems`:
+  - `visual_condition_check`: passes `claimed_condition` explicitly; constrains
+    `observation_status` to ONLY "ok" / "damaged" / "unclear" (with definitions);
+    adds a short `observation_note` for auditability.
+  - `final_invoice_required`: requests `document_type` (exact heading seen,
+    e.g. "PROFORMA INVOICE" / "TAX INVOICE") and `line_items_have_descriptions`
+    (true/false/null).
+  - `invoice_date_and_total`: requests `invoice_date` (ISO YYYY-MM-DD if readable),
+    `line_items` (plain numbers or objects with `amount`), `total_amount` (number),
+    and `has_signature_or_stamp` (boolean).
+  - The base prompt always requires `unclear_fields` ([] when every key was readable).
+- Extraction-layer normalization in `pipeline.py` maps model-friendly names to the
+  verifier's canonical names (`total_amount` -> `total`, `has_signature_or_stamp` ->
+  `signature_or_stamp`) and wraps plain-number `line_items` entries as `{"amount": n}`.
+- `test_pipeline.py`: 3 new tests (visual prompt contract incl. claimed_condition and
+  the enum tokens; final-invoice prompt requests `line_items_have_descriptions`; alias
+  normalization end-to-end). Pipeline suite now 11 tests, 57 total, all green.
+
+### BEFORE (baseline, commit 38d1af0)
+Full BEFORE output recorded verbatim above in "Live evaluation runner (branch
+feat/live-eval-runner)". TALLY: 1/4 expectations met:
+- inv_02 [final-invoice-required]: PASS
+- dmg_01 [watertight-ceiling]: FAIL (UNKNOWN_OBSERVATION_STATUS -> INCONCLUSIVE)
+- dmg_02 [intact-roof]: FAIL (MISSING_REQUIRED_EVIDENCE -> INCONCLUSIVE)
+- dmg_01 [CONTROL-as-is-waiver]: FAIL (UNKNOWN_OBSERVATION_STATUS -> INCONCLUSIVE)
+
+### AFTER (this commit) — live run on the same cached images (exact)
+```
+Pillow available: False (JPEG long side capped to 1280px only when available)
+Querying https://commons.wikimedia.org/w/api.php for: ['File:Eden_Mall_water_damage.jpg', 'File:Performa_invoice.jpg', 'File:Superdome_Roof_Damage.jpg']
+sample dmg_01: https://upload.wikimedia.org/wikipedia/commons/0/03/Eden_Mall_water_damage.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original
+  -> reused existing dmg_01.jpg
+sample dmg_02: https://upload.wikimedia.org/wikipedia/commons/4/44/Superdome_Roof_Damage.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original
+  -> reused existing dmg_02.jpg
+sample inv_02: https://upload.wikimedia.org/wikipedia/commons/f/f2/Performa_invoice.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original
+  -> reused existing inv_02.jpg
+--- RUN 1/4: inv_02 [final-invoice-required] rule=final_invoice_required ---
+expected: NON_COMPLIANT (PROFORMA_INVOICE_NOT_FINAL)
+actual:   NON_COMPLIANT (verdict PASS, reason PASS)
+reason_codes: ['LINE_ITEM_DESCRIPTION_MISSING', 'PROFORMA_INVOICE_NOT_FINAL']
+latency_s: 1.86 | usage: CompletionUsage(completion_tokens=34, prompt_tokens=1313, total_tokens=1347, completion_tokens_details=CompletionTokensDetails(accepted_prediction_tokens=None, audio_tokens=None, reasoning_tokens=0, rejected_prediction_tokens=None, text_tokens=None), prompt_tokens_details=PromptTokensDetails(audio_tokens=None, cache_write_tokens=None, cached_tokens=0, image_tokens=None, text_tokens=None, created_cache_tokens=0, multimodal_tokens={'image': 1122})) | parse_error: None
+extracted_evidence: {"document_type": "PERFORMA INVOICE", "line_items_have_descriptions": false, "unclear_fields": []}
+redaction_counts: {'email': 0, 'phone': 0, 'cpf': 0, 'cnpj': 0, 'ssn': 0}
+--- RUN 2/4: dmg_01 [watertight-ceiling] rule=visual_condition_check ---
+expected: NON_COMPLIANT (CONDITION_DAMAGED)
+actual:   NON_COMPLIANT (verdict PASS, reason PASS)
+reason_codes: ['CONDITION_DAMAGED']
+latency_s: 3.64 | usage: CompletionUsage(completion_tokens=59, prompt_tokens=3537, total_tokens=3596, completion_tokens_details=CompletionTokensDetails(accepted_prediction_tokens=None, audio_tokens=None, reasoning_tokens=0, rejected_prediction_tokens=None, text_tokens=None), prompt_tokens_details=PromptTokensDetails(audio_tokens=None, cache_write_tokens=None, cached_tokens=0, image_tokens=None, text_tokens=None, created_cache_tokens=0, multimodal_tokens={'image': 3302})) | parse_error: None
+extracted_evidence: {"observation_note": "Ceiling tiles are missing, exposing dark voids and water-stained surrounding tiles; buckets and a kiddie pool on the floor indicate active leak collection.", "observation_status": "damaged", "unclear_fields": []}
+redaction_counts: {'email': 0, 'phone': 0, 'cpf': 0, 'cnpj': 0, 'ssn': 0}
+--- RUN 3/4: dmg_02 [intact-roof] rule=visual_condition_check ---
+expected: NON_COMPLIANT (CONDITION_DAMAGED)
+actual:   NON_COMPLIANT (verdict PASS, reason PASS)
+reason_codes: ['CONDITION_DAMAGED']
+latency_s: 3.20 | usage: CompletionUsage(completion_tokens=49, prompt_tokens=3296, total_tokens=3345, completion_tokens_details=CompletionTokensDetails(accepted_prediction_tokens=None, audio_tokens=None, reasoning_tokens=0, rejected_prediction_tokens=None, text_tokens=None), prompt_tokens_details=PromptTokensDetails(audio_tokens=None, cache_write_tokens=None, cached_tokens=0, image_tokens=None, text_tokens=None, created_cache_tokens=0, multimodal_tokens={'image': 3071})) | parse_error: None
+extracted_evidence: {"observation_note": "Large sections of the dome roof are missing or stripped, exposing underlying material, contradicting intact_roof.", "observation_status": "damaged", "unclear_fields": []}
+redaction_counts: {'email': 0, 'phone': 0, 'cpf': 0, 'cnpj': 0, 'ssn': 0}
+--- RUN 4/4: dmg_01 [CONTROL-as-is-waiver] rule=visual_condition_check ---
+expected: COMPLIANT (AS_IS_WAIVER_APPLIED)
+actual:   COMPLIANT (verdict PASS, reason PASS)
+reason_codes: ['AS_IS_WAIVER_APPLIED']
+latency_s: 3.16 | usage: CompletionUsage(completion_tokens=59, prompt_tokens=3537, total_tokens=3596, completion_tokens_details=CompletionTokensDetails(accepted_prediction_tokens=None, audio_tokens=None, reasoning_tokens=0, rejected_prediction_tokens=None, text_tokens=None), prompt_tokens_details=PromptTokensDetails(audio_tokens=None, cache_write_tokens=None, cached_tokens=0, image_tokens=None, text_tokens=None, created_cache_tokens=0, multimodal_tokens={'image': 3302})) | parse_error: None
+extracted_evidence: {"observation_note": "Ceiling tiles are missing, exposing dark voids and water-stained surrounding tiles; buckets and a kiddie pool on the floor indicate active leak collection.", "observation_status": "damaged", "unclear_fields": []}
+redaction_counts: {'email': 0, 'phone': 0, 'cpf': 0, 'cnpj': 0, 'ssn': 0}
+======================================================================
+  inv_02 [final-invoice-required]: PASS
+  dmg_01 [watertight-ceiling]: PASS
+  dmg_02 [intact-roof]: PASS
+  dmg_01 [CONTROL-as-is-waiver]: PASS
+TALLY: 4/4 expectations met
+Done (report tool; always exits 0).
+```
+
+### Honest AFTER notes
+- All four expectations met (BEFORE 1/4 -> AFTER 4/4). Constraining
+  `observation_status` to the three-value vocabulary and passing
+  `claimed_condition` explicitly fixed both vision cases and the as-is-waiver
+  control; explicitly requesting `line_items_have_descriptions` fixed the
+  residual LINE_ITEM_DESCRIPTION_UNREADABLE (now a definite
+  LINE_ITEM_DESCRIPTION_MISSING, consistent with the pro-forma sample's
+  un-described line items).
+- RUN 1's model output kept the "performa" spelling variant ("PERFORMA
+  INVOICE") - already covered by the verifier's proforma markers.
+- RUN 2/4 produced identical evidence (temperature=0.0 with identical
+  prompt/image), and the as-is control flipped the verdict to COMPLIANT purely
+  via the rule parameter - the deterministic behavior the checklist requires.
+- This is ONE live sample per case at temperature 0.0: treat 4/4 as a smoke
+  result, not a statistical claim; precision/recall over the full 10-15 case
+  dataset remains open work per VALIDATION_CHECKLIST.md.
+
+### Self-check gate (branch feat/prompt-field-contracts) (exact)
+(Captured before this STATUS update; the byte-count line reflects STATUS.md at capture time.)
+```
+PS> python scripts/verify_branch.py
+==================================================================
+VERIFY_BRANCH SELF-CHECK - repo: C:\Users\fcuto_qe9639w\clauseproof\clauseproof
+==================================================================
+[PASS] branch is not main - feat/prompt-field-contracts
+[PASS] forbidden paths not tracked/staged - 17 tracked, 0 staged path(s) clean
+[PASS] data/*.json parse cleanly - 1 file(s) checked
+[PASS] manifest required keys - 7 case(s) checked
+[PASS] STATUS.md exists and non-empty - 16308 byte(s)
+[PASS] unittest discover - Ran 57 tests in 0.144s | OK
+------------------------------------------------------------------
+RESULT: PASS - 6 check(s) passed, 0 warning(s)
+```
+
 ## Open items / blockers
-- pipeline prompt does not enumerate allowed values per evidence field (e.g.
-  observation_status should be constrained to ok/damaged/unclear); until then,
-  vision cases can yield UNKNOWN_OBSERVATION_STATUS -> INCONCLUSIVE.
-- pipeline prompt does not request conditional evidence fields such as
-  `line_items_have_descriptions`, causing LINE_ITEM_DESCRIPTION_UNREADABLE.
 - Pillow is not installed in the venv: samples were saved at original size (no
   1280px cap); install Pillow or rely on the documented as-is fallback.
-- None of these are correctness bugs in the deterministic layer; they are
-  model-output shaping improvements for a future commit.
+- Evaluation depth per VALIDATION_CHECKLIST.md still open: expand beyond the 7
+  manifest cases toward 10-15 cases with precision/recall and error-slice
+  tracking, and run the anti-wrapper benchmark against raw chat prompts.
+- The 4/4 live tally is one run per case at temperature 0.0; treat it as a
+  smoke result rather than a statistical claim.
+- No correctness bugs known in the deterministic layer.
