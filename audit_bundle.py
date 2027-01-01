@@ -57,13 +57,16 @@ def _sha256_hex_mapping(mapping) -> str:
 
 
 def build_audit_bundle(trace: dict, rule: dict,
-                       redacted_context: str = "", image_sha256: str = "") -> dict:
+                       redacted_context: str = "", image_sha256: str = "",
+                       timestamp_utc: str | None = None) -> dict:
     """Build a canonical, JSON-serializable, offline-verifiable audit bundle.
 
     Only whitelisted trace fields are copied; raw context text is never stored
     (only its SHA-256 digest). `image_sha256` falls back to
     `trace["image_sha256"]`, and the context digest falls back to
     `trace["redacted_context_sha256"]`, when the caller omits them.
+    `timestamp_utc` overrides the automatic UTC timestamp so reproducible
+    (byte-stable) sample bundles can be generated for offline demos.
     """
     if not isinstance(trace, dict):
         raise TypeError(f"trace must be a dict, got {type(trace).__name__}")
@@ -76,7 +79,8 @@ def build_audit_bundle(trace: dict, rule: dict,
 
     bundle = {
         "engine_version": ENGINE_VERSION,
-        "timestamp_utc": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+        "timestamp_utc": timestamp_utc or datetime.datetime.now(
+            datetime.timezone.utc).isoformat(),
         "input_digests": {
             "redacted_context_sha256": context_sha,
             "image_sha256": image_sha,

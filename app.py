@@ -212,6 +212,51 @@ def _tab_offline_audit():
         for message in report["errors"]:
             st.error(message)
 
+    st.divider()
+    _load_builtin_example()
+
+
+def _load_builtin_example():
+    st.subheader("Or try the built-in example (no API key needed)")
+    if not st.button("Load built-in example bundle (no API key needed)"):
+        st.caption("Loads data/sample_audit_bundle.json + data/sample_rule.json "
+                   "and verifies SHA-256 integrity plus the deterministic "
+                   "replay locally. Regenerate anytime with: "
+                   "python scripts/make_sample_bundle.py")
+        return
+    bundle_path = ROOT / "data" / "sample_audit_bundle.json"
+    rule_path = ROOT / "data" / "sample_rule.json"
+    if not bundle_path.exists() or not rule_path.exists():
+        st.error("Built-in example files are missing. Regenerate with: "
+                 "python scripts/make_sample_bundle.py")
+        return
+    try:
+        bundle = json.loads(bundle_path.read_text(encoding="utf-8"))
+        rule = json.loads(rule_path.read_text(encoding="utf-8"))
+    except (ValueError, OSError) as exc:
+        st.error(f"Could not load the built-in example: {exc}")
+        return
+    report = verify_audit_bundle(bundle, rule)
+    with st.expander("Loaded example bundle", expanded=False):
+        st.json(bundle)
+    with st.expander("Loaded example rule", expanded=False):
+        st.json(rule)
+    st.subheader("Result")
+    st.json({
+        "integrity_ok": report["integrity_ok"],
+        "replay_match": report["replay_match"],
+        "expected_verdict": report["expected_verdict"],
+        "replayed_verdict": report["replayed_verdict"],
+    })
+    if report["integrity_ok"] and report["replay_match"]:
+        st.success(f"SHA-256 integrity OK; deterministic replay matches "
+                   f"({report['replayed_verdict']}).")
+    elif report["integrity_ok"]:
+        st.success("SHA-256 integrity OK (integrity-only mode).")
+    else:
+        for message in report["errors"]:
+            st.error(message)
+
 
 def main():
     st.set_page_config(page_title="ClauseProof", page_icon="shield")

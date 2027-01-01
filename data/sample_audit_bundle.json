@@ -1,0 +1,41 @@
+{
+  "bundle_sha256": "9525b7b7dfd9ff1947057d23bee0b4683d937d82d7cb8390449fffa074e2fd62",
+  "engine_version": "0.1.0",
+  "extracted_evidence": {
+    "observation_note": "Synthetic example: visible ceiling damage recorded for offline demo purposes.",
+    "observation_status": "damaged"
+  },
+  "injection_flags": [],
+  "input_digests": {
+    "image_sha256": "e01334c55fbc1e1a34677bece1d6582d9748d948512e147dcac887a3b5f8b477",
+    "redacted_context_sha256": "6a60079927a1754ec7a80edfce16d1b053cd279c6855c4b4afe37dc3095922b9",
+    "rule_sha256": "ae8fce5bc344fb61e42c74beca001afaf41765c2b7d91efdea266c058ad11d8a"
+  },
+  "latency_s": 0.0,
+  "model": "synthetic-offline-example",
+  "parse_error": null,
+  "redaction_counts": {
+    "cnpj": 0,
+    "cpf": 0,
+    "email": 0,
+    "phone": 0,
+    "ssn": 0
+  },
+  "result": {
+    "checks": [
+      {
+        "detail": "claimed condition 'watertight_ceiling' contradicted by visible damage",
+        "name": "observed_condition",
+        "reason_codes": [
+          "CONDITION_DAMAGED"
+        ],
+        "status": "FAIL"
+      }
+    ],
+    "reason_codes": [
+      "CONDITION_DAMAGED"
+    ],
+    "verdict": "NON_COMPLIANT"
+  },
+  "timestamp_utc": "2027-01-02T00:00:00+00:00"
+}

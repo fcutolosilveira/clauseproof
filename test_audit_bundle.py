@@ -150,6 +150,18 @@ class TestBuildAndVerify(unittest.TestCase):
         text = json.dumps(bundle, sort_keys=True, ensure_ascii=True)
         self.assertIn("context:ignore_previous_instructions", text)
 
+    def test_fixed_timestamp_is_deterministic(self):
+        trace = _trace()
+        first = build_audit_bundle(trace, RULE, redacted_context="Lease text.",
+                                   image_sha256=IMAGE_SHA,
+                                   timestamp_utc="2027-01-02T00:00:00+00:00")
+        second = build_audit_bundle(trace, RULE, redacted_context="Lease text.",
+                                    image_sha256=IMAGE_SHA,
+                                    timestamp_utc="2027-01-02T00:00:00+00:00")
+        self.assertEqual(first["bundle_sha256"], second["bundle_sha256"])
+        self.assertEqual(json.dumps(first, sort_keys=True),
+                         json.dumps(second, sort_keys=True))
+
 
 if __name__ == "__main__":
     unittest.main()

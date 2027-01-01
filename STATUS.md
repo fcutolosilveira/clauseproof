@@ -1,6 +1,6 @@
-# STATUS — feat/crossdoc-adversarial-ui
+# STATUS — feat/demo-ready-readme-ci
 
-Branch: `feat/crossdoc-adversarial-ui` (branched from `feat/competitive-landscape` at `7810ee9`).
+Branch: `feat/demo-ready-readme-ci` (branched from `feat/crossdoc-adversarial-ui` at `4a82a2a`).
 
 ## Summary of changes
 - Commit `0721e8f` — `feat: add verified public dataset manifest and status handoff`:
@@ -487,9 +487,9 @@ VERIFY_BRANCH SELF-CHECK - repo: C:\Users\fcuto_qe9639w\clauseproof\clauseproof
 RESULT: PASS - 6 check(s) passed, 0 warning(s)
 ```
 
-## Minimal demo UI & offline verifier (this commit)
+## Minimal demo UI & offline verifier (branch feat/crossdoc-adversarial-ui)
 
-This commit — `feat: add minimal Streamlit demo and offline audit tab`:
+Commit `4a82a2a` — `feat: add minimal Streamlit demo and offline audit tab`:
 - `requirements.txt` (new): `openai`, `python-dotenv`, `streamlit`.
 - `app.py` (new): clean English Streamlit demo with two tabs:
   - Tab 1 "Verify Evidence": PNG/JPG/WEBP upload or local sample picker from
@@ -533,6 +533,71 @@ VERIFY_BRANCH SELF-CHECK - repo: C:\Users\fcuto_qe9639w\clauseproof\clauseproof
 RESULT: PASS - 6 check(s) passed, 0 warning(s)
 ```
 
+## Offline demo bundle, README & CI (this commit)
+
+This commit — `feat: add offline demo bundle, README, and CI workflow`:
+- `audit_bundle.py`: `build_audit_bundle` gained an optional `timestamp_utc`
+  override so sample bundles are byte-stable (backward-compatible; covered by
+  a new determinism test).
+- `scripts/make_sample_bundle.py` (new): builds the zero-PII offline demo
+  bundle deterministically - a SYNTHETIC `visual_condition_check` case
+  (watertight ceiling / `damaged` -> `NON_COMPLIANT`), fixed timestamp
+  `2027-01-02T00:00:00+00:00`, synthetic image digest, no network and no API
+  key - and self-verifies the written files offline.
+- `data/sample_audit_bundle.json` + `data/sample_rule.json` (new, committed):
+  the example bundle + rule for judges; offline verification with zero API key.
+- `app.py` Tab 2: one-click "Load built-in example bundle (no API key needed)"
+  loads both files and cleanly displays SHA-256 integrity plus deterministic
+  replay results.
+- `README.md`: replaced the initial stub with a publication-grade English
+  README (why the three-layer split beats LLM-opinion wrappers, ASCII
+  architecture flow, direct Token Factory integration, the honest 1/4 -> 4/4
+  prompt-contract ablation with recorded latencies/tokens, the verified
+  watermark-free dataset table, honest Limitations, local run instructions,
+  MIT license).
+- `.github/workflows/ci.yml` (new): runs the stdlib tests and
+  `python -m py_compile app.py` on push and pull_request (Python 3.12).
+
+### Generator output (exact)
+```
+PS> python scripts/make_sample_bundle.py
+wrote sample_audit_bundle.json and sample_rule.json
+integrity_ok=True replay_match=True replayed_verdict=NON_COMPLIANT bundle_sha256=9525b7b7dfd9ff1947057d23bee0b4683d937d82d7cb8390449fffa074e2fd62
+```
+
+### Syntax check (exact)
+```
+PS> python -m py_compile app.py
+(no output - exit code 0)
+```
+
+### Unit tests (exact)
+```
+PS> python -m unittest discover -s . -p "test_*.py"
+.......................................................................................
+----------------------------------------------------------------------
+Ran 87 tests in 0.193s
+
+OK
+```
+
+### Self-check gate (branch feat/demo-ready-readme-ci) (exact)
+(Captured before this STATUS update; the byte-count line reflects STATUS.md at capture time.)
+```
+PS> python scripts/verify_branch.py
+==================================================================
+VERIFY_BRANCH SELF-CHECK - repo: C:\Users\fcuto_qe9639w\clauseproof\clauseproof
+==================================================================
+[PASS] branch is not main - feat/demo-ready-readme-ci
+[PASS] forbidden paths not tracked/staged - 23 tracked, 0 staged path(s) clean
+[PASS] data/*.json parse cleanly - 4 file(s) checked
+[PASS] manifest required keys - 7 case(s) checked
+[PASS] STATUS.md exists and non-empty - 36201 byte(s)
+[PASS] unittest discover - Ran 87 tests in 0.173s | OK
+------------------------------------------------------------------
+RESULT: PASS - 6 check(s) passed, 0 warning(s)
+```
+
 ## Open items / blockers
 - Pillow is not installed in the venv: samples were saved at original size (no
   1280px cap); install Pillow or rely on the documented as-is fallback.
@@ -549,4 +614,6 @@ RESULT: PASS - 6 check(s) passed, 0 warning(s)
   future commit.
 - Ed25519 signing of audit bundles (AI4 Gate quality bar) is not implemented;
   SHA-256 + offline replay is shipped.
+- CI workflow added; its first GitHub Actions run is triggered by this push
+  (results not verifiable from this environment).
 - No correctness bugs known in the deterministic layer.
