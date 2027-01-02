@@ -815,35 +815,6 @@ VERIFY_BRANCH SELF-CHECK - repo: C:\Users\fcuto_qe9639w\clauseproof\clauseproof
 RESULT: PASS - 6 check(s) passed, 0 warning(s)
 ```
 
-## Live demo link (this commit)
-
-This commit — `docs: add live Streamlit demo link`:
-- `README.md` now records the live demo deployment:
-  **https://hl3nrernqbscimcyyy8ahg.streamlit.app/** (Streamlit Community
-  Cloud), linked in both the "Try the construction gate without an API key"
-  section and the "Run it locally" instructions.
-- On the deployed app, the "Construction Pay-App Gate" tab and the "Offline
-  Replay & Audit" tab work with no API key; Tab 1 ("Verify Evidence") needs
-  the deployer's `NEBIUS_API_KEY` configured as a Streamlit secret.
-- Documentation-only commit; test suite unchanged (116 tests).
-
-### Self-check gate (branch feat/streamlit-demo-link) (exact)
-(Captured before this STATUS update; the byte-count line reflects STATUS.md at capture time.)
-```
-PS> python scripts/verify_branch.py
-==================================================================
-VERIFY_BRANCH SELF-CHECK - repo: C:\Users\fcuto_qe9639w\clauseproof\clauseproof
-==================================================================
-[PASS] branch is not main - feat/streamlit-demo-link
-[PASS] forbidden paths not tracked/staged - 33 tracked, 0 staged path(s) clean
-[PASS] data/*.json parse cleanly - 5 file(s) checked
-[PASS] manifest required keys - 7 case(s) checked
-[PASS] STATUS.md exists and non-empty - 51069 byte(s)
-[PASS] unittest discover - Ran 116 tests in 0.216s | OK
-------------------------------------------------------------------
-RESULT: PASS - 6 check(s) passed, 0 warning(s)
-```
-
 ## Visual construction VL evaluation harness (this commit)
 
 This commit — `feat: add visual construction VL evaluation harness`:
